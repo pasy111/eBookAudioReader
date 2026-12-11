@@ -116,32 +116,13 @@ class SpeechController(private val context: Context, private val models: ModelMa
         _state.value = _state.value.copy(chapter = chapter, wordStart = start, wordEnd = end)
     }
 
-    private fun createEngine(s: TtsSettings): TtsEngine = when (s.engine) {
-        EngineType.AZURE -> AzureEngine(context, s)
-        EngineType.SYSTEM -> SystemTtsEngine(context, s.systemEngine, s.systemVoice)
-        EngineType.PIPER -> {
-            val v = ModelCatalog.byId(s.piperModel) ?: throw IllegalStateException("Wybierz głos Piper w ustawieniach czytania")
-            if (!models.isInstalled(v)) throw IllegalStateException("Głos ${v.title} nie jest pobrany")
-            PiperEngine(models.modelDir(v), v.title, s.piperThreads)
-        }
-        EngineType.SUPERTONIC -> {
-            val v = ModelCatalog.supertonic.first()
-            if (!models.isInstalled(v)) throw IllegalStateException("Model Supertonic 3 nie jest pobrany")
-            SupertonicEngine(models.modelDir(v), s.supertonicSpeaker, s.supertonicSteps, s.supertonicThreads)
-        }
-        EngineType.REVERB -> {
-            val v = ModelCatalog.byId(s.reverbModel) ?: throw IllegalStateException("Wybierz wariant Reverb")
-            if (!models.isInstalled(v)) throw IllegalStateException("Model ${v.title} nie jest pobrany")
-            ReverbEngine(context, models.modelDir(v), v.program!!, s.reverbVoice?.let { VoiceProfiles(context).file(it).also { f -> require(f.isFile) { "Brak zapisanego głosu" } } }, s.reverbThreads)
-        }
+    private fun createEngine(s: TtsSettings): TtsEngine {
+        val v = ModelCatalog.byId(s.reverbModel) ?: throw IllegalStateException("Wybierz wariant Reverb")
+        if (!models.isInstalled(v)) throw IllegalStateException("Model ${v.title} nie jest pobrany")
+        return ReverbEngine(context, models.modelDir(v), v.program!!, s.reverbVoice?.let { VoiceProfiles(context).file(it).also { f -> require(f.isFile) { "Brak zapisanego głosu" } } }, s.reverbThreads)
     }
 
-    private fun maxChunk(s: TtsSettings) = when (s.engine) {
-        EngineType.AZURE -> 400
-        EngineType.SYSTEM -> 400
-        EngineType.REVERB -> 180
-        else -> 260
-    }
+    private fun maxChunk(@Suppress("UNUSED_PARAMETER") s: TtsSettings) = 180
 
     fun resumePosition(bookId: String): BookPos? = lastPos?.takeIf { lastBookId == bookId }
 
@@ -189,7 +170,6 @@ class SpeechController(private val context: Context, private val models: ModelMa
                 }
                 val e = checkNotNull(engine)
                 e.speed = settings.speed
-                e.pitch = settings.pitch
                 ContextCompat.startForegroundService(context, Intent(context, ReadingService::class.java))
                 if (audioManager.requestAudioFocus(focusRequest) != AudioManager.AUDIOFOCUS_REQUEST_GRANTED)
                     error(tr("Nie uzyskano dostępu do dźwięku","Could not obtain audio access"))
@@ -258,7 +238,7 @@ class SpeechController(private val context: Context, private val models: ModelMa
     private fun startBenchmark(sweep: Boolean) {
         if (_bench.value.running || _state.value.speaking || _state.value.loading) return
         val s = TtsSettings.load(context)
-        if (s.engine == EngineType.SYSTEM || s.engine == EngineType.AZURE || (sweep && s.isVulkan())) return
+        if (sweep && s.isVulkan()) return
         val previous = startJob
         val old = engine
         stop()

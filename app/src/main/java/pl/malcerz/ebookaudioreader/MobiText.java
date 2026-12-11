@@ -96,7 +96,7 @@ final class MobiText {
                         if(idx>=imageBase&&idx<n&&offsets[(int)idx+1]-offsets[(int)idx]<=BookImages.MAX_IMAGE){
                             byte[] cover=record(all,offsets,(int)idx);boolean duplicate=false;
                             for(BookImages.Image img:book.images())if(Arrays.equals(cover,img.bytes())){duplicate=true;break;}
-                            if(!duplicate){ArrayList<BookImages.Image> imgs=new ArrayList<>();BookImages.add(imgs,0,cover);for(BookImages.Image img:book.images())BookImages.add(imgs,img.offset(),img.bytes());book=new BookPages.Book(book.text(),book.marks(),imgs);}
+                            if(!duplicate){ArrayList<BookImages.Image> imgs=new ArrayList<>();BookImages.add(imgs,0,cover);for(BookImages.Image img:book.images())BookImages.add(imgs,img.offset(),img.bytes());book=new BookPages.Book(book.text(),book.marks(),imgs,book.breaks());}
                         }
                         break;
                     }

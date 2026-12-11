@@ -21,9 +21,10 @@ final class BookImporter {
         String text;
         List<BookPages.Mark> marks=Collections.emptyList();
         List<BookImages.Image> images=Collections.emptyList();
-        if(sig[0]=='P' && sig[1]=='K') { BookPages.Book b=epub(file); text=b.text(); marks=b.marks(); images=b.images(); }
+        List<Integer> breaks=Collections.emptyList();
+        if(sig[0]=='P' && sig[1]=='K') { BookPages.Book b=epub(file); text=b.text(); marks=b.marks(); images=b.images(); breaks=b.breaks(); }
         else if(lower.endsWith(".mobi") || lower.endsWith(".prc") || mobiMagic(file)) {
-            BookPages.Book b=MobiText.readBook(file); text=b.text(); marks=b.marks(); images=b.images();
+            BookPages.Book b=MobiText.readBook(file); text=b.text(); marks=b.marks(); images=b.images(); breaks=b.breaks();
         }
         else if(lower.endsWith(".epub")) throw new IOException("Niepoprawny plik EPUB.");
         else if(lower.endsWith(".txt") || lower.isEmpty()) {
@@ -35,7 +36,7 @@ final class BookImporter {
         text=text.replace("\r\n","\n").replace('\r','\n');
         if(text.trim().isEmpty()&&images.isEmpty()) throw new IOException("Książka nie zawiera tekstu.");
         if(text.getBytes(StandardCharsets.UTF_8).length>MAX_TEXT) throw new IOException("Tekst przekracza 16 MiB.");
-        return new BookPages.Book(text,BookPages.normalize(marks,text.length()),BookImages.normalize(images,text.length()));
+        return new BookPages.Book(text,BookPages.normalize(marks,text.length()),BookImages.normalize(images,text.length()),BookPages.normalizeBreaks(breaks,text.length()));
     }
     private static boolean mobiMagic(File file) throws IOException {
         if(file.length()<68) return false;
@@ -115,6 +116,7 @@ final class BookImporter {
             StringBuilder result=new StringBuilder();
             ArrayList<BookPages.Mark> marks=new ArrayList<>();
             ArrayList<BookImages.Image> images=new ArrayList<>();
+            ArrayList<Integer> breaks=new ArrayList<>();
             Map<String,byte[]> imageCache=new HashMap<>();
             for(Element ref:tags(spines.get(0),"itemref")) {
                 if("no".equalsIgnoreCase(ref.attr("linear"))) continue;
@@ -137,6 +139,8 @@ final class BookImporter {
                 for(BookImages.Image image:chapter.images())BookImages.add(images,base+image.offset(),image.bytes());
                 if(!chapter.text().isEmpty()){
                     appendChapter(result,chapter.text());
+                    breaks.add(base);
+                    for(int b:chapter.breaks())breaks.add(base+b);
                     for(BookPages.Mark mark:chapter.marks())marks.add(new BookPages.Mark(base+mark.offset(),mark.label()));
                 }
             }
@@ -150,7 +154,7 @@ final class BookImporter {
                 boolean exists=false;for(BookImages.Image image:images)if(Arrays.equals(image.bytes(),data)){exists=true;break;}
                 if(!exists){ArrayList<BookImages.Image> all=new ArrayList<>();BookImages.add(all,0,data);for(BookImages.Image image:images)BookImages.add(all,image.offset(),image.bytes());images=all;}
             }catch(IOException ignored){}
-            return new BookPages.Book(result.toString(),BookPages.normalize(marks,result.length()),BookImages.normalize(images,result.length()));
+            return new BookPages.Book(result.toString(),BookPages.normalize(marks,result.length()),BookImages.normalize(images,result.length()),BookPages.normalizeBreaks(breaks,result.length()));
         }
     }
     private static byte[] epubImage(ZipFile zip,String path,Element e,int[] budget,Map<String,byte[]> cache)throws IOException{
@@ -203,6 +207,7 @@ final class BookImporter {
         StringBuilder out=new StringBuilder();
         ArrayList<BookPages.Mark> marks=new ArrayList<>();
         ArrayList<BookImages.Image> images=new ArrayList<>();
+        ArrayList<Integer> breaks=new ArrayList<>();
         if(labels.containsKey(""))marks.add(new BookPages.Mark(0,labels.get("")));
         // Iterative traversal avoids recursion on malformed, deeply nested books.
         Element body=doc.body();
@@ -218,6 +223,7 @@ final class BookImporter {
                     }
                     if(SKIP.contains(e.normalName())) { ignored++; return; }
                     if(BLOCK.contains(e.normalName())) newline(out,2);
+                    if(e.normalName().equals("mbp:pagebreak")||e.attr("style").replace(" ","").toLowerCase(Locale.ROOT).contains("page-break-before:always"))breaks.add(out.length());
                     String inline=pageLabel(e), label=labels.get(e.id());
                     if(label==null||e.id().isEmpty())label=inline;
                     if(!label.isEmpty()&&marks.size()<200000)marks.add(new BookPages.Mark(out.length(),label));
@@ -251,7 +257,9 @@ final class BookImporter {
         for(BookPages.Mark mark:marks)adjusted.add(new BookPages.Mark(Math.max(0,mark.offset()-first),mark.label()));
         ArrayList<BookImages.Image> adjustedImages=new ArrayList<>();
         for(BookImages.Image image:images)BookImages.add(adjustedImages,Math.max(0,Math.min(cleaned.length(),image.offset()-first)),image.bytes());
-        return new BookPages.Book(cleaned,BookPages.normalize(adjusted,cleaned.length()),adjustedImages);
+        ArrayList<Integer> adjustedBreaks=new ArrayList<>();
+        for(int b:breaks)adjustedBreaks.add(b-first);
+        return new BookPages.Book(cleaned,BookPages.normalize(adjusted,cleaned.length()),adjustedImages,BookPages.normalizeBreaks(adjustedBreaks,cleaned.length()));
     }
     private static void newline(StringBuilder s,int n) {
         while(s.length()>0&&s.charAt(s.length()-1)==' ') s.setLength(s.length()-1);

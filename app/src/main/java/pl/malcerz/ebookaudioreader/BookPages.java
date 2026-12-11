@@ -6,8 +6,33 @@ import java.security.MessageDigest;
 
 final class BookPages {
     record Mark(int offset,String label) {}
-    record Book(String text,List<Mark> marks,List<BookImages.Image> images) {
+    /** [breaks]: offsets where the source forces a new page (EPUB chapter, MOBI page break). */
+    record Book(String text,List<Mark> marks,List<BookImages.Image> images,List<Integer> breaks) {
+        Book(String text,List<Mark> marks,List<BookImages.Image> images){this(text,marks,images,Collections.emptyList());}
         Book(String text,List<Mark> marks){this(text,marks,Collections.emptyList());}
+    }
+    static List<Integer> normalizeBreaks(List<Integer> raw,int length){
+        TreeSet<Integer> set=new TreeSet<>();
+        for(Integer b:raw)if(b!=null&&b>0&&b<length)set.add(b);
+        return new ArrayList<>(set);
+    }
+    static void saveBreaks(File f,String text,List<Integer> breaks) throws IOException {
+        try(DataOutputStream out=new DataOutputStream(new BufferedOutputStream(new FileOutputStream(f)))){
+            out.writeInt(0x45504232);out.write(digest(text));out.writeInt(breaks.size());
+            for(int b:breaks)out.writeInt(b);
+        }
+    }
+    static List<Integer> loadBreaks(File f,String text) {
+        if(!f.isFile())return Collections.emptyList();
+        try(DataInputStream in=new DataInputStream(new BufferedInputStream(new FileInputStream(f)))){
+            if(in.readInt()!=0x45504232)return Collections.emptyList();
+            byte[] hash=new byte[32];in.readFully(hash);
+            if(!Arrays.equals(hash,digest(text)))return Collections.emptyList();
+            int n=in.readInt();if(n<0||n>200000)return Collections.emptyList();
+            ArrayList<Integer> list=new ArrayList<>(n);
+            for(int i=0;i<n;i++)list.add(in.readInt());
+            return normalizeBreaks(list,text.length());
+        }catch(IOException e){return Collections.emptyList();}
     }
     private BookPages(){}
     static List<Mark> normalize(List<Mark> raw,int length) {

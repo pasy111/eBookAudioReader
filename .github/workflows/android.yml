@@ -1,7 +1,7 @@
 name: Build Android Release APK
 on:
   push:
-    branches: [main]
+    branches: [main, reverb-pocketbook]
   workflow_dispatch:
 permissions:
   contents: write
@@ -10,19 +10,6 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Checkout pinned WhisperLive engine
-        uses: actions/checkout@v4
-        with:
-          repository: malcerz/Whisper_live
-          ref: af2e27ee1976023131c94d886d1a98c707e2c1c0
-          path: vendor/whisperlive
-          sparse-checkout: |
-            whisper.cpp/src
-            whisper.cpp/include
-            whisper.cpp/ggml
-            whisper.cpp/cmake
-            whisper.cpp/LICENSE
-          persist-credentials: false
       - name: Checkout pinned Reverb Vulkan engine
         uses: actions/checkout@v4
         with:
@@ -56,13 +43,10 @@ jobs:
           cmp README.en.md app/src/main/assets/manual-en.md
       - name: Test and build Release
         run: gradle --no-daemon :app:testReleaseUnitTest :app:assembleRelease
-      - name: Verify native library is packaged
-        run: unzip -l app/build/outputs/apk/release/app-release-unsigned.apk | grep 'lib/arm64-v8a/libwhisper.so'
       - name: Verify TTS libraries
         run: |
           unzip -Z1 app/build/outputs/apk/release/app-release-unsigned.apk > /tmp/ebook-libs.txt
           grep -Fx 'lib/arm64-v8a/libexecutorch.so' /tmp/ebook-libs.txt
-          grep -Fx 'lib/arm64-v8a/libsherpa-onnx-jni.so' /tmp/ebook-libs.txt
           grep -Fx 'lib/arm64-v8a/libonnxruntime.so' /tmp/ebook-libs.txt
           for lib in libexecutorch_jni.so libreverb_jni.so libreverb_preloader.so libvulkan_executorch_backend.so; do
             grep -Fx "lib/arm64-v8a/$lib" /tmp/ebook-libs.txt
@@ -70,19 +54,6 @@ jobs:
           if grep -Ei 'libQnn|libqnn' /tmp/ebook-libs.txt; then exit 1; fi
           apk=app/build/outputs/apk/release/app-release-unsigned.apk
           python3 scripts/verify-vulkan-elf.py "$apk" vendor/reverb/app/src/main/jniLibs/arm64-v8a
-          unzip -p "$apk" lib/arm64-v8a/libsherpa-onnx-jni.so > /tmp/libsherpa-onnx-jni.so
-          readelf -d /tmp/libsherpa-onnx-jni.so
-          if readelf -d /tmp/libsherpa-onnx-jni.so | grep -E 'NEEDED.*libonnxruntime\.so'; then
-            echo "Sherpa must not depend on Reverb's dynamic ONNX Runtime"
-            exit 1
-          fi
-          mkdir -p /tmp/ebook-dex
-          : > /tmp/ebook-classes.txt
-          unzip -o "$apk" 'classes*.dex' -d /tmp/ebook-dex
-          for dex in /tmp/ebook-dex/classes*.dex; do
-            "$ANDROID_HOME/build-tools/35.0.0/dexdump" "$dex" | grep 'Class descriptor' >> /tmp/ebook-classes.txt || true
-          done
-          grep -F 'Lcom/k2fsa/sherpa/onnx/OfflineTts;' /tmp/ebook-classes.txt
       - name: Sign and verify Release APK
         id: sign
         env:
@@ -92,16 +63,19 @@ jobs:
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
           set -euo pipefail
-          if [[ -z "$KEYSTORE_BASE64" || -z "$KEYSTORE_PASSWORD" || -z "$KEY_ALIAS" || -z "$KEY_PASSWORD" ]]; then
-            echo "signed=false" >> "$GITHUB_OUTPUT"
-            echo "::warning::Release built, but signing secrets are incomplete. No installable APK will be published."
-            echo "Release unsigned: add KEYSTORE_BASE64, KEYSTORE_PASSWORD, KEY_ALIAS, KEY_PASSWORD in repository Actions secrets, then rerun." >> "$GITHUB_STEP_SUMMARY"
-            exit 0
-          fi
-          keyfile="$(mktemp "$RUNNER_TEMP/ebook-key.XXXXXX")"
+          keyfile="$(mktemp -u "$RUNNER_TEMP/ebook-key.XXXXXX")"
           trap 'rm -f "$keyfile"' EXIT
+          if [[ -z "$KEYSTORE_BASE64" || -z "$KEYSTORE_PASSWORD" || -z "$KEY_ALIAS" || -z "$KEY_PASSWORD" ]]; then
+            # No secrets: sign with a one-off key so the APK is still installable.
+            # Each build then has a different signature, so updating needs an uninstall first.
+            export KEYSTORE_PASSWORD="temporary-$GITHUB_RUN_ID" KEY_PASSWORD="temporary-$GITHUB_RUN_ID" KEY_ALIAS=temporary
+            keytool -genkeypair -keystore "$keyfile" -storetype PKCS12 -storepass:env KEYSTORE_PASSWORD -keypass:env KEY_PASSWORD -alias "$KEY_ALIAS" -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=eBookAudioReader temporary"
+            echo "::warning::Signing secrets missing: APK signed with a temporary key. Add KEYSTORE_BASE64, KEYSTORE_PASSWORD, KEY_ALIAS, KEY_PASSWORD to keep one signature across builds."
+            echo "APK signed with a temporary key (each build differs; uninstall before updating). Add signing secrets for in-place updates." >> "$GITHUB_STEP_SUMMARY"
+          else
+            printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$keyfile"
+          fi
           chmod 600 "$keyfile"
-          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$keyfile"
           keytool -list -keystore "$keyfile" -storepass:env KEYSTORE_PASSWORD -alias "$KEY_ALIAS" >/dev/null
           signer="$ANDROID_HOME/build-tools/35.0.0/apksigner"
           "$signer" sign --ks "$keyfile" --ks-key-alias "$KEY_ALIAS" --ks-pass env:KEYSTORE_PASSWORD --key-pass env:KEY_PASSWORD --out eBookAudioReader-release.apk app/build/outputs/apk/release/app-release-unsigned.apk
@@ -128,10 +102,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          tag="v1.0.7-build-${GITHUB_RUN_NUMBER}"
-          python3 scripts/create-update-manifest.py eBookAudioReader-release.apk "$tag" "$ANDROID_HOME/build-tools/35.0.0/aapt"
+          tag="v1.0.7-reverb-build-${GITHUB_RUN_NUMBER}"
           if gh release view "$tag" >/dev/null 2>&1; then
-            gh release upload "$tag" eBookAudioReader-release.apk update.json --clobber
+            gh release upload "$tag" eBookAudioReader-release.apk --clobber
           else
-            gh release create "$tag" eBookAudioReader-release.apk update.json --target "$GITHUB_SHA" --title "eBookAudioReader 1.0.7 – build ${GITHUB_RUN_NUMBER}" --notes "Podpisany APK Release. Gest jasności fontu i podział słowa wokół aparatu bez dywizu. Microsoft Azure Neural TTS online, klucz w Keystore, lokalny limit znaków. Automatyczne aktualizacje z GitHub Releases (update.json, SHA-256, podpis APK). Ilustracje EPUB/MOBI i okładki audiobooków. Słuchanie → czytanie: ostatnie odsłuchane słowa bez procentu i kalibracji. Instrukcja PL/EN, wybór języka interfejsu i kroju czcionki. Trzy zakładki ustawień, gest szczypania, ikona aplikacji, Reverb CPU i GPU Vulkan. TTS CPU (system, Piper, Supertonic 3, Reverb INT8), czytanie e-booka i własnego tekstu. Kalibracja w 1/3 i 2/3 audiobooka oraz rezydentny model Whisper. ARM64. EPUB/MOBI/TXT. Commit: $GITHUB_SHA"
+            gh release create "$tag" eBookAudioReader-release.apk --target "$GITHUB_SHA" --title "eBookAudioReader (Reverb) – build ${GITHUB_RUN_NUMBER}" --notes "Fork: tylko Reverb TTS (CPU INT8 / Vulkan INT4), bez audiobooka, Whispera i auto-aktualizacji. Myślniki dialogowe czytane jako pauzy. Numeracja stron jak w PocketBooku. Commit: $GITHUB_SHA"
           fi

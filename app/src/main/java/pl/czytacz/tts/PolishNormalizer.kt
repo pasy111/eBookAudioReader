@@ -68,8 +68,32 @@ object PolishNormalizer {
 
     private val numberRe = Regex("""(?<![\p{L}\p{N}])-?[0-9]+(?:[.,][0-9]+)?|[0-9]+(?:[.,][0-9]+)?""")
 
+    /** Dialogue and parenthetical dashes: hyphen-minus used as a dash, and U+2010..U+2015. */
+    private fun isDash(c: Char) = c == '-' || c in '\u2010'..'\u2015'
+
+    /**
+     * Dashes are punctuation, not words: a voice model given a bare "—" or "-" either reads it
+     * aloud or garbles the next word. A standalone dash (dialogue "— Chodź — powiedział.") becomes
+     * a pause, a dash glued to a word ("—Chodź", "tu—powiedział") is split off the same way.
+     * Hyphenated words ("biało-czerwony") and negative numbers ("-5") are left alone.
+     */
+    private fun stripDashes(w: String): String {
+        if (w.all(::isDash)) return ","
+        var s = w
+        // Leading dialogue dash glued to the word, optionally after an opening quote.
+        val lead = s.indexOfFirst { !isDash(it) && it !in "\"„“«(" }
+        if (lead > 0 && isDash(s[lead - 1]) && s[lead].isLetter()) s = s.substring(0, lead).filterNot(::isDash) + s.substring(lead)
+        // Trailing dash: "tu—" -> "tu,"
+        if (s.length > 1 && isDash(s.last())) s = s.trimEnd(::isDash) + ","
+        // Em/en dash between words without spaces: "tak—powiedział" -> "tak, powiedział"
+        s = s.replace(Regex("(?<=\\p{L})[\u2013\u2014\u2015](?=\\p{L})"), ", ")
+        return s
+    }
+
     /** Spoken form of one word (may contain punctuation around it). */
-    fun word(w: String): String {
+    fun word(raw: String): String {
+        val w = stripDashes(raw)
+        if (w == ",") return w
         abbreviations[w]?.let { return it }
         val lw = w.lowercase()
         abbreviations[lw]?.let { return it }

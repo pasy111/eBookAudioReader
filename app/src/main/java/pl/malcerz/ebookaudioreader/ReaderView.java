@@ -77,6 +77,9 @@ final class ReaderView extends View {
     private int anchor;
     private int matchStart=-1,matchEnd=-1;
     private List<BookPages.Mark> publisherPages=java.util.Collections.emptyList();
+    private PocketBookPages pocket;
+    private int[] pocketStarts;
+    private float pocketChars=PocketBookPages.DEFAULT_CHARS_PER_LINE,pocketLines=PocketBookPages.DEFAULT_LINES_PER_PAGE;
     private final ArrayList<Integer> screenStarts=new ArrayList<>();
     private int referenceWidth,referenceHeight;
     private List<Slots.Hole> referenceHoles=java.util.Collections.emptyList();
@@ -147,7 +150,13 @@ final class ReaderView extends View {
         setBook(value,offset,marks,java.util.Collections.emptyList(),-1);
     }
     void setBook(String value,int offset,List<BookPages.Mark> marks,List<BookImages.Image> images,int restoredVisual){
+        setBook(value,offset,marks,images,java.util.Collections.emptyList(),restoredVisual);
+    }
+    void setBook(String value,int offset,List<BookPages.Mark> marks,List<BookImages.Image> images,List<Integer> pageBreaks,int restoredVisual){
         publisherPages=BookPages.normalize(marks,value.length());
+        ArrayList<Integer> imageOffsets=new ArrayList<>();for(BookImages.Image image:images)imageOffsets.add(image.offset());
+        pocket=value.isEmpty()&&images.isEmpty()?null:new PocketBookPages(value,pageBreaks,imageOffsets);
+        pocketStarts=pocket==null?null:pocket.starts(pocketChars,pocketLines);
         plainText=value;imageLayout=new BookImages.Layout(value,images);text=imageLayout.text;
         imageSizes.clear();bitmaps.evictAll();
         matchStart=matchEnd=-1;
@@ -167,8 +176,23 @@ final class ReaderView extends View {
     void jumpToSync(int offset){matchStart=matchEnd=-1;jumpTo(imageLayout.visual(Math.max(0,Math.min(offset,plainText.length())),true));}
     int length() { return plainText.length(); }
     boolean hasContent(){return !text.isEmpty();}
-    boolean hasPublisherPages(){return !publisherPages.isEmpty();}
+    boolean hasPublisherPages(){return pocketStarts==null&&!publisherPages.isEmpty();}
+    private boolean fixedPages(){return pocketStarts!=null||hasPublisherPages();}
+    /** PocketBook layout: characters per line and lines per page. */
+    void setPocketLayout(float charsPerLine,float linesPerPage){
+        pocketChars=charsPerLine;pocketLines=linesPerPage;
+        pocketStarts=pocket==null?null:pocket.starts(pocketChars,pocketLines);
+        resetPageIndex();
+    }
+    int pocketPageCount(){return pocketStarts==null?0:pocketStarts.length;}
+    /** Fits the PocketBook layout to its page count (and page at the current place, when above 0). */
+    /** Captures the book and place on the UI thread; the returned task may run on any thread. */
+    java.util.function.Supplier<float[]> pocketCalibration(int totalPages,int currentPage){
+        PocketBookPages model=pocket;int offset=getAnchor();float chars=pocketChars;
+        return ()->model==null?null:model.calibrate(totalPages,currentPage,offset,chars);
+    }
     String pageLabel(){
+        if(pocketStarts!=null)return PocketBookPages.pageAt(pocketStarts,getAnchor())+"/"+pocketStarts.length;
         if(hasPublisherPages()){
             int i=BookPages.floor(publisherPages,getAnchor());
             return i<0?"—":publisherPages.get(i).label();
@@ -179,11 +203,18 @@ final class ReaderView extends View {
         return i<0?"…":Integer.toString(i+1)+(indexComplete?"/"+screenStarts.size():"/…");
     }
     String pageHint(){
+        if(pocketStarts!=null)return tr("Strony jak w PocketBooku: ","PocketBook pages: ")+pocketStarts.length;
         return hasPublisherPages()?tr("Numer strony wydawcy","Publisher page number"):tr("Strony ekranowe: ","Screen pages: ")+(indexComplete?Integer.toString(screenStarts.size()):tr("obliczanie…","calculating…"));
     }
     boolean jumpPage(String label){
         int target=-1;
-        if(hasPublisherPages()){int plain=BookPages.byLabel(publisherPages,label);if(plain>=0)target=imageLayout.visual(plain,false);}
+        if(pocketStarts!=null){
+            try{
+                int n=Integer.parseInt(label.trim().split("/")[0].trim());
+                if(n>=1&&n<=pocketStarts.length)target=imageLayout.visual(pocketStarts[n-1],false);
+            }catch(NumberFormatException ignored){}
+        }
+        else if(hasPublisherPages()){int plain=BookPages.byLabel(publisherPages,label);if(plain>=0)target=imageLayout.visual(plain,false);}
         else try{
             int n=Integer.parseInt(label.trim());
             if(n>=1&&n<=screenStarts.size())target=screenStarts.get(n-1);
@@ -198,13 +229,13 @@ final class ReaderView extends View {
     }
     private void resetPageIndex(){
         removeCallbacks(indexTask);screenStarts.clear();indexComplete=false;
-        if(hasPublisherPages()||referenceWidth<=0||referenceHeight<=0||profile==null||text.isEmpty()){
+        if(fixedPages()||referenceWidth<=0||referenceHeight<=0||profile==null||text.isEmpty()){
             listener.paginationChanged();return;
         }
         screenStarts.add(0);post(indexTask);listener.paginationChanged();
     }
     private void indexSlice(){
-        if(indexComplete||screenStarts.isEmpty()||hasPublisherPages())return;
+        if(indexComplete||screenStarts.isEmpty()||fixedPages())return;
         long deadline=android.os.SystemClock.uptimeMillis()+8;
         do{
             int start=screenStarts.get(screenStarts.size()-1);

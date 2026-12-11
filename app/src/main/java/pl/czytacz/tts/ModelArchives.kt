@@ -149,15 +149,8 @@ internal object ModelArchives {
                 }
             }
         } else {
-            val model = dir.listFiles()?.firstOrNull { it.isDirectory } ?: error("Brak katalogu modelu")
-            fun has(name: String) = present(File(model, name))
-            fun onnx(prefix: String) = model.listFiles()?.any { it.name.startsWith(prefix) && it.extension == "onnx" && present(it) } == true
-            when (v.engine) {
-                EngineType.PIPER -> require(onnx("") && has("tokens.txt") && File(model, "espeak-ng-data").isDirectory) { "Niekompletny model Piper" }
-                EngineType.SUPERTONIC -> require(listOf("duration_predictor","text_encoder","vector_estimator","vocoder").all { onnx(it) } &&
-                    listOf("tts.json","unicode_indexer.bin","voice.bin").all { has(it) }) { "Niekompletny model Supertonic" }
-                else -> error("Nieobsługiwany model")
-            }
+            // Only Reverb remains; none of its variants ships as an archive.
+            error("Nieobsługiwany model")
         }
     }
 }

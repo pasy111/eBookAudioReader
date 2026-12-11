@@ -36,4 +36,21 @@ public class BookPagesTest {
             assertTrue(BookPages.load(f,"xyz").isEmpty());
         }finally{f.delete();}
     }
+    @Test public void chaptersAreForcedPageBreaks()throws Exception{
+        File f=File.createTempFile("chapters",".epub");File g=File.createTempFile("breaks",".bin");
+        try{
+            try(ZipOutputStream z=new ZipOutputStream(new FileOutputStream(f))){
+                put(z,"META-INF/container.xml","<container><rootfiles><rootfile full-path='OPS/book.opf'/></rootfiles></container>");
+                put(z,"OPS/book.opf","<package><manifest><item id='a' href='a.xhtml' media-type='application/xhtml+xml'/><item id='b' href='b.xhtml' media-type='application/xhtml+xml'/></manifest><spine><itemref idref='a'/><itemref idref='b'/></spine></package>");
+                put(z,"OPS/a.xhtml","<html><body><p>Jeden.</p></body></html>");
+                put(z,"OPS/b.xhtml","<html><body><p>Dwa.</p><div style='page-break-before: always'>Trzy.</div></body></html>");
+            }
+            BookPages.Book b=BookImporter.readBook(f,"x.epub");
+            assertEquals("Jeden.\n\nDwa.\n\nTrzy.",b.text());
+            assertEquals(List.of(b.text().indexOf("Dwa"),b.text().indexOf("Trzy")),b.breaks());
+            BookPages.saveBreaks(g,b.text(),b.breaks());
+            assertEquals(b.breaks(),BookPages.loadBreaks(g,b.text()));
+            assertTrue(BookPages.loadBreaks(g,"inny").isEmpty());
+        }finally{f.delete();g.delete();}
+    }
 }

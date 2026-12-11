@@ -31,6 +31,28 @@ abstract class NeuralEngine : TtsEngine {
     /** The text an engine should actually speak for one page word. */
     protected open fun spokenForm(word: String): String = word
 
+    /**
+     * Joins the spoken forms of [words]. Punctuation-only forms (a dialogue dash turned into ",")
+     * are glued to the previous word so the model hears a pause instead of a lone symbol; at the
+     * start of an utterance they are dropped.
+     */
+    private fun spokenText(text: String, words: List<WordSpan>): String {
+        val sb = StringBuilder()
+        for (w in words) {
+            val f = spokenForm(text.substring(w.start, w.end)).trim()
+            if (f.isEmpty()) continue
+            if (f.none { it.isLetterOrDigit() }) {
+                if (sb.isEmpty()) continue
+                val last = sb.last()
+                if (last.isLetterOrDigit() || last in "\"”»)’'") sb.append(f) // else: pause already there
+                continue
+            }
+            if (sb.isNotEmpty()) sb.append(' ')
+            sb.append(f)
+        }
+        return sb.toString()
+    }
+
     @Volatile override var speed = 1f
     @Volatile override var pitch = 1f
 
@@ -65,7 +87,7 @@ abstract class NeuralEngine : TtsEngine {
                 try {
                     bench.result.complete(TtsBenchmark.run(bench.context, label, bench.threads, { !running || job.generation != generation.get() || !bench.result.isActive }) { text, cancelled ->
                         val words = TextSplitter.words(text)
-                        val spoken = words.joinToString(" ") { spokenForm(text.substring(it.start, it.end)) }
+                        val spoken = spokenText(text, words)
                         synthesize(spoken, cancelled)
                     })
                 } catch (t: Throwable) { bench.result.completeExceptionally(t) }
@@ -73,7 +95,7 @@ abstract class NeuralEngine : TtsEngine {
             }
             try {
                 val words = TextSplitter.words(job.utt.text)
-                val spoken = words.joinToString(" ") { spokenForm(job.utt.text.substring(it.start, it.end)) }
+                val spoken = spokenText(job.utt.text, words)
                 val audio = synthesize(spoken) { job.generation != generation.get() || !running }
                 if (job.generation != generation.get() || !running) continue
                 check(audio != null && audio.samples.isNotEmpty() && audio.sampleRate > 0) { "Silnik nie wygenerował dźwięku" }
