@@ -291,6 +291,9 @@ private fun clock(ms: Long): String {
     return if (s >= 3600) String.format(Locale.ROOT, "%d:%02d:%02d", s / 3600, (s / 60) % 60, s % 60) else String.format(Locale.ROOT, "%d:%02d", s / 60, s % 60)
 }
 
+private data class AudioUi(val folder: String, val status: String, val tracks: List<String>, val index: Int, val playing: Boolean,
+    val duration: Long, val position: Long, val speed: Float, val cover: android.graphics.Bitmap?)
+
 @Composable
 private fun AudiobookTab(app: CzytaczApp, host: SettingsCallbacks) {
     // The service has no observable state: refresh twice a second while the tab is visible.
@@ -301,19 +304,21 @@ private fun AudiobookTab(app: CzytaczApp, host: SettingsCallbacks) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
         return
     }
-    val tracks = audio.tracks()
+    // Plain getters do not notify Compose: take a value snapshot on every tick so changes recompose.
+    val ui = remember(tick) { AudioUi(audio.folder() ?: "", audio.status() ?: "", audio.tracks().map { it.name() }, audio.index(), audio.playing(), audio.duration(), audio.position(), audio.speed(), audio.cover()) }
+    val tracks = ui.tracks
     val hasTracks = tracks.isNotEmpty()
     var seeking by remember { mutableStateOf<Float?>(null) }
     var pickTrack by remember { mutableStateOf(false) }
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         // Folder
-        val folderUri = audio.folder() ?: ""
+        val folderUri = ui.folder
         val folderName = if (folderUri.isEmpty()) tr("Nie wybrano folderu", "No folder selected")
             else runCatching { android.provider.DocumentsContract.getTreeDocumentId(android.net.Uri.parse(folderUri)).substringAfterLast(':').substringAfterLast('/') }.getOrDefault(folderUri)
         ListItem(
             headlineContent = { Text(folderName, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-            supportingContent = { Text(if (hasTracks) tr("Plików: ", "Files: ") + tracks.size else (audio.status() ?: "").ifEmpty { tr("Wybierz folder z plikami audio", "Choose a folder with audio files") }) },
+            supportingContent = { Text(if (hasTracks) tr("Plików: ", "Files: ") + tracks.size else ui.status.ifEmpty { tr("Wybierz folder z plikami audio", "Choose a folder with audio files") }) },
             leadingContent = { Icon(Icons.Default.Folder, null) },
             trailingContent = { TextButton(onClick = { host.chooseAudio() }) { Text(if (folderUri.isEmpty()) tr("Wybierz", "Choose") else tr("Zmień", "Change")) } },
             modifier = Modifier.clip(RoundedCornerShape(12.dp)),
@@ -324,19 +329,19 @@ private fun AudiobookTab(app: CzytaczApp, host: SettingsCallbacks) {
             // Player
             Card(shape = RoundedCornerShape(16.dp)) {
                 Column(Modifier.padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    audio.cover()?.let { art ->
+                    ui.cover?.let { art ->
                         androidx.compose.foundation.Image(art.asImageBitmap(), tr("Okładka audiobooka", "Audiobook cover"),
                             contentScale = ContentScale.Fit, modifier = Modifier.height(160.dp).clip(RoundedCornerShape(8.dp)).clickable { host.showAudioCover() })
                     }
                     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).clickable { pickTrack = true }.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
-                            Text(tracks[audio.index()].name(), style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                            Text("${audio.index() + 1} / ${tracks.size}" + (audio.status() ?: "").let { if (it.isEmpty()) "" else " · $it" }, style = MaterialTheme.typography.bodySmall)
+                            Text(tracks[ui.index.coerceIn(0, tracks.size - 1)], style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            Text("${ui.index + 1} / ${tracks.size}" + ui.status.let { if (it.isEmpty()) "" else " · $it" }, style = MaterialTheme.typography.bodySmall)
                         }
                         Icon(Icons.AutoMirrored.Filled.List, tr("Wybierz plik / rozdział", "Choose file / chapter"))
                     }
-                    val total = audio.duration()
-                    val position = seeking?.let { (it * total).toLong() } ?: audio.position()
+                    val total = ui.duration
+                    val position = seeking?.let { (it * total).toLong() } ?: ui.position
                     Slider(value = if (total > 0) (position.toFloat() / total).coerceIn(0f, 1f) else 0f, enabled = total > 0,
                         onValueChange = { seeking = it }, onValueChangeFinished = { seeking?.let { audio.seek((it * total).toLong()) }; seeking = null })
                     Row(Modifier.fillMaxWidth()) {
@@ -344,13 +349,13 @@ private fun AudiobookTab(app: CzytaczApp, host: SettingsCallbacks) {
                         Text(clock(total), style = MaterialTheme.typography.labelMedium)
                     }
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                        IconButton(enabled = audio.index() > 0, onClick = { audio.skip(-1) }) { Icon(Icons.Default.SkipPrevious, tr("Poprzedni", "Previous")) }
+                        IconButton(enabled = ui.index > 0, onClick = { audio.skip(-1) }) { Icon(Icons.Default.SkipPrevious, tr("Poprzedni", "Previous")) }
                         IconButton(enabled = total > 0, onClick = { audio.seek((audio.position() - 30_000).coerceAtLeast(0)) }) { Icon(Icons.Default.Replay30, "−30 s") }
                         FilledIconButton(onClick = { audio.toggle() }, modifier = Modifier.size(64.dp)) {
-                            Icon(if (audio.playing()) Icons.Default.Pause else Icons.Default.PlayArrow, if (audio.playing()) tr("Pauza", "Pause") else "Play", Modifier.size(36.dp))
+                            Icon(if (ui.playing) Icons.Default.Pause else Icons.Default.PlayArrow, if (ui.playing) tr("Pauza", "Pause") else "Play", Modifier.size(36.dp))
                         }
                         IconButton(enabled = total > 0, onClick = { audio.seek((audio.position() + 30_000).coerceAtMost(total)) }) { Icon(Icons.Default.Forward30, "+30 s") }
-                        IconButton(enabled = audio.index() + 1 < tracks.size, onClick = { audio.skip(1) }) { Icon(Icons.Default.SkipNext, tr("Następny", "Next")) }
+                        IconButton(enabled = ui.index + 1 < tracks.size, onClick = { audio.skip(1) }) { Icon(Icons.Default.SkipNext, tr("Następny", "Next")) }
                     }
                 }
             }
@@ -358,18 +363,18 @@ private fun AudiobookTab(app: CzytaczApp, host: SettingsCallbacks) {
             Section(tr("Prędkość", "Speed")) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.hScroll()) {
                     listOf(1f, 1.1f, 1.25f, 1.5f, 1.75f, 2f).forEach { s ->
-                        FilterChip(selected = kotlin.math.abs(audio.speed() - s) < .01f, onClick = { audio.setSpeed(s) },
+                        FilterChip(selected = kotlin.math.abs(ui.speed - s) < .01f, onClick = { audio.setSpeed(s) },
                             label = { Text(String.format(Locale.ROOT, "%.2f", s).trimEnd('0').trimEnd('.') + "×") })
                     }
                 }
-                var speed by remember(audio.speed()) { mutableFloatStateOf(audio.speed()) }
+                var speed by remember(ui.speed) { mutableFloatStateOf(ui.speed) }
                 LabeledSlider(tr("Dokładnie", "Fine"), String.format(Locale.ROOT, "%.2f×", speed), speed, 1f..2f,
                     onChange = { speed = (Math.round(it * 20) / 20f) }, onDone = { audio.setSpeed(speed) })
             }
         }
 
         Section(tr("Synchronizacja z książką", "Sync with the book")) {
-            WhisperModelCard(app, host)
+            WhisperModelCard(app, host, tick)
             Button(enabled = hasTracks, onClick = { host.syncAudio(true) }, modifier = Modifier.fillMaxWidth()) {
                 Icon(Icons.Default.Headphones, null); Spacer(Modifier.width(8.dp)); Text(tr("Słuchaj od miejsca w książce", "Listen from the book position"))
             }
@@ -389,8 +394,8 @@ private fun AudiobookTab(app: CzytaczApp, host: SettingsCallbacks) {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
                     tracks.forEachIndexed { i, t ->
                         Row(Modifier.fillMaxWidth().clickable { audio.selectTrack(i); pickTrack = false }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                            RadioButton(selected = i == audio.index(), onClick = { audio.selectTrack(i); pickTrack = false })
-                            Text(t.name(), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            RadioButton(selected = i == ui.index, onClick = { audio.selectTrack(i); pickTrack = false })
+                            Text(t, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         }
                     }
                 }
@@ -399,7 +404,7 @@ private fun AudiobookTab(app: CzytaczApp, host: SettingsCallbacks) {
 }
 
 @Composable
-private fun WhisperModelCard(app: CzytaczApp, host: SettingsCallbacks) {
+private fun WhisperModelCard(app: CzytaczApp, host: SettingsCallbacks, tick: Int) {
     val variant = pl.czytacz.tts.ModelCatalog.whisper
     val progress by app.models.progress.collectAsState()
     val revision by app.models.revision.collectAsState()
@@ -407,9 +412,13 @@ private fun WhisperModelCard(app: CzytaczApp, host: SettingsCallbacks) {
     val installed = remember(revision, progress) { app.models.isInstalled(variant) }
     val downloaded = remember(revision, progress) { java.io.File(app.models.modelDir(variant), variant.files[0].name) }
     val notifications = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { }
+    // Host values are plain getters: re-read them on every refresh tick and after our own changes.
+    var selected by remember { mutableStateOf(host.whisperModelUri()) }
+    var status by remember { mutableStateOf(host.whisperStatus()) }
+    LaunchedEffect(tick) { selected = host.whisperModelUri(); status = host.whisperStatus() }
+    fun use() { host.useWhisperFile(downloaded.absolutePath); selected = host.whisperModelUri(); status = host.whisperStatus() }
     // A finished download becomes the selected model right away.
-    LaunchedEffect(installed) { if (installed && host.whisperModelUri().isEmpty()) host.useWhisperFile(downloaded.absolutePath) }
-    val selected = host.whisperModelUri()
+    LaunchedEffect(installed) { if (installed && host.whisperModelUri().isEmpty()) use() }
     val usingDownloaded = installed && selected == android.net.Uri.fromFile(downloaded).toString()
     Card(shape = RoundedCornerShape(12.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -417,7 +426,7 @@ private fun WhisperModelCard(app: CzytaczApp, host: SettingsCallbacks) {
                 Icon(Icons.Default.GraphicEq, null); Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     Text(tr("Model Whisper", "Whisper model"), style = MaterialTheme.typography.titleSmall)
-                    Text(host.whisperStatus(), style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text(status, style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
                 if (selected.isNotEmpty()) Icon(Icons.Default.CheckCircle, null, tint = MaterialTheme.colorScheme.primary)
             }
@@ -434,7 +443,7 @@ private fun WhisperModelCard(app: CzytaczApp, host: SettingsCallbacks) {
                     Icon(Icons.Default.Download, null); Spacer(Modifier.width(8.dp))
                     Text(tr("Pobierz model Whisper", "Download Whisper model") + " (${variant.sizeBytes / 1_000_000} MB)")
                 }
-                !usingDownloaded -> OutlinedButton(onClick = { host.useWhisperFile(downloaded.absolutePath) }, modifier = Modifier.fillMaxWidth()) {
+                !usingDownloaded -> OutlinedButton(onClick = { use() }, modifier = Modifier.fillMaxWidth()) {
                     Text(tr("Użyj pobranego modelu", "Use the downloaded model"))
                 }
             }
