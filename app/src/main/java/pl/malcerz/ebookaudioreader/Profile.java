@@ -2,7 +2,7 @@ package pl.malcerz.ebookaudioreader;
 
 import android.content.SharedPreferences;
 
-final class Profile {
+public final class Profile {
     String name, font;
     int bg, gray;
     float size, words, letters, line, left, right, top, bottom, clearance, cutoutScale, paragraph;
