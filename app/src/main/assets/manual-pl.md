@@ -54,7 +54,7 @@ Myślniki dialogowe („— Chodź tu — powiedział.”) nie są odczytywane; 
 
 W zakładce Audiobook wybierz folder z plikami audio tej książki. Aplikacja zapamiętuje folder, plik, pozycję i prędkość osobno dla każdej książki. Odtwarzacz ma przewijanie o 30 sekund, wybór pliku lub rozdziału oraz prędkość 1–2×. Odtwarzanie działa w tle. Gdy nagranie ma okładkę, dotknij jej, aby wyświetlać ją podczas słuchania; dotknięcie okładki na ekranie wraca do tekstu.
 
-Synchronizacja wymaga modelu Whisper (przycisk Model). Słuchaj od miejsca w książce znajduje w nagraniu bieżący fragment e-booka. Czytaj od miejsca w nagraniu rozpoznaje ostatnie 12 sekund usłyszanego dźwięku i przenosi tekst do tego miejsca; przy niejednoznacznym dopasowaniu próbuje dłuższych fragmentów. Kalibracja (⅓ i ⅔ książki) poprawia trafność szukania w nagraniu.
+Synchronizacja wymaga modelu Whisper. W zakładce Audiobook wybierz Pobierz model Whisper (whisper.cpp small q8_0, ok. 264 MB); po pobraniu model zostanie wybrany automatycznie. Możesz też wskazać własny plik .bin. Słuchaj od miejsca w książce znajduje w nagraniu bieżący fragment e-booka. Czytaj od miejsca w nagraniu rozpoznaje ostatnie 12 sekund usłyszanego dźwięku i przenosi tekst do tego miejsca; przy niejednoznacznym dopasowaniu próbuje dłuższych fragmentów. Kalibracja (⅓ i ⅔ książki) poprawia trafność szukania w nagraniu.
 
 ## 6. Język i pomoc
 

@@ -57,6 +57,8 @@ interface SettingsCallbacks {
     fun audiobook(): AudiobookService?
     fun chooseAudio()
     fun whisperStatus(): String
+    fun whisperModelUri(): String
+    fun useWhisperFile(path: String)
     fun chooseWhisperModel()
     fun syncAudio(toAudio: Boolean)
     fun calibrateAudio()
@@ -116,7 +118,7 @@ private fun SettingsScreen(app: CzytaczApp, host: SettingsCallbacks, initialTab:
                 when (tab) {
                     SettingsScreenHost.TAB_READING -> ReadingTab(host)
                     SettingsScreenHost.TAB_VOICE -> VoiceSettingsScreen(app)
-                    else -> AudiobookTab(host)
+                    else -> AudiobookTab(app, host)
                 }
             }
         }
@@ -290,7 +292,7 @@ private fun clock(ms: Long): String {
 }
 
 @Composable
-private fun AudiobookTab(host: SettingsCallbacks) {
+private fun AudiobookTab(app: CzytaczApp, host: SettingsCallbacks) {
     // The service has no observable state: refresh twice a second while the tab is visible.
     var tick by remember { mutableIntStateOf(0) }
     LaunchedEffect(Unit) { while (true) { delay(500); tick++ } }
@@ -367,14 +369,7 @@ private fun AudiobookTab(host: SettingsCallbacks) {
         }
 
         Section(tr("Synchronizacja z książką", "Sync with the book")) {
-            ListItem(
-                headlineContent = { Text("Whisper") },
-                supportingContent = { Text(host.whisperStatus(), maxLines = 2, overflow = TextOverflow.Ellipsis) },
-                leadingContent = { Icon(Icons.Default.GraphicEq, null) },
-                trailingContent = { TextButton(onClick = { host.chooseWhisperModel() }) { Text(tr("Model", "Model")) } },
-                colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-                modifier = Modifier.clip(RoundedCornerShape(12.dp)),
-            )
+            WhisperModelCard(app, host)
             Button(enabled = hasTracks, onClick = { host.syncAudio(true) }, modifier = Modifier.fillMaxWidth()) {
                 Icon(Icons.Default.Headphones, null); Spacer(Modifier.width(8.dp)); Text(tr("Słuchaj od miejsca w książce", "Listen from the book position"))
             }
@@ -401,4 +396,50 @@ private fun AudiobookTab(host: SettingsCallbacks) {
                 }
             })
     }
+}
+
+@Composable
+private fun WhisperModelCard(app: CzytaczApp, host: SettingsCallbacks) {
+    val variant = pl.czytacz.tts.ModelCatalog.whisper
+    val progress by app.models.progress.collectAsState()
+    val revision by app.models.revision.collectAsState()
+    val error by app.models.error.collectAsState()
+    val installed = remember(revision, progress) { app.models.isInstalled(variant) }
+    val downloaded = remember(revision, progress) { java.io.File(app.models.modelDir(variant), variant.files[0].name) }
+    val notifications = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { }
+    // A finished download becomes the selected model right away.
+    LaunchedEffect(installed) { if (installed && host.whisperModelUri().isEmpty()) host.useWhisperFile(downloaded.absolutePath) }
+    val selected = host.whisperModelUri()
+    val usingDownloaded = installed && selected == android.net.Uri.fromFile(downloaded).toString()
+    Card(shape = RoundedCornerShape(12.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Default.GraphicEq, null); Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(tr("Model Whisper", "Whisper model"), style = MaterialTheme.typography.titleSmall)
+                    Text(host.whisperStatus(), style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                }
+                if (selected.isNotEmpty()) Icon(Icons.Default.CheckCircle, null, tint = MaterialTheme.colorScheme.primary)
+            }
+            val p = progress
+            when {
+                p != null && p.id == variant.id -> {
+                    LinearProgressIndicator(progress = { if (p.total > 0) (p.bytes.toFloat() / p.total).coerceIn(0f, 1f) else 0f }, modifier = Modifier.fillMaxWidth())
+                    Text(String.format(Locale.ROOT, "%d / %d MB", p.bytes / 1_000_000, p.total / 1_000_000), style = MaterialTheme.typography.labelSmall)
+                }
+                !installed -> Button(enabled = p == null, onClick = {
+                    if (android.os.Build.VERSION.SDK_INT >= 33) notifications.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                    app.models.download(variant)
+                }, modifier = Modifier.fillMaxWidth()) {
+                    Icon(Icons.Default.Download, null); Spacer(Modifier.width(8.dp))
+                    Text(tr("Pobierz model Whisper", "Download Whisper model") + " (${variant.sizeBytes / 1_000_000} MB)")
+                }
+                !usingDownloaded -> OutlinedButton(onClick = { host.useWhisperFile(downloaded.absolutePath) }, modifier = Modifier.fillMaxWidth()) {
+                    Text(tr("Użyj pobranego modelu", "Use the downloaded model"))
+                }
+            }
+            TextButton(onClick = { host.chooseWhisperModel() }) { Text(tr("Wskaż własny plik .bin", "Choose your own .bin file")) }
+        }
+    }
+    error?.let { e -> AlertDialog(onDismissRequest = { app.models.clearError() }, confirmButton = { TextButton(onClick = { app.models.clearError() }) { Text("OK") } }, text = { Text(e) }) }
 }

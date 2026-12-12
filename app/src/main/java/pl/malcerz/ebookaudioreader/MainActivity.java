@@ -388,6 +388,15 @@ public final class MainActivity extends AppCompatActivity implements ReaderView.
     @Override public AudiobookService audiobook(){return audioBookKey==null?null:audio;}
     @Override public void chooseAudio(){chooseAudioFolder();}
     @Override public String whisperStatus(){return WhisperResident.status();}
+    @Override public String whisperModelUri(){return getSharedPreferences("whisper",MODE_PRIVATE).getString("model_uri","");}
+    @Override public void useWhisperFile(String path){
+        SharedPreferences w=getSharedPreferences("whisper",MODE_PRIVATE);
+        String old=w.getString("model_uri",""),uri=Uri.fromFile(new File(path)).toString();
+        if(uri.equals(old))return;
+        w.edit().putString("model_uri",uri).putString("model_name",new File(path).getName()).apply();
+        if(old.startsWith("content:"))try{getContentResolver().releasePersistableUriPermission(Uri.parse(old),Intent.FLAG_GRANT_READ_URI_PERMISSION);}catch(Exception ignored){}
+        WhisperJobs.preload(this);
+    }
     @Override public void chooseWhisperModel(){startActivity(new Intent(this,WhisperSettingsActivity.class));}
     @Override public void syncAudio(boolean toAudio){closeSettings();sync(toAudio);}
     @Override public void calibrateAudio(){closeSettings();sync(false,true);}

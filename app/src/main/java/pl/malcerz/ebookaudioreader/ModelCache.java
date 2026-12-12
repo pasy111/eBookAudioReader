@@ -25,6 +25,13 @@ final class ModelCache {
     private ModelCache() {}
 
     static File ensure(Context context, Uri modelUri, AtomicBoolean cancelled, Progress progress) throws Exception {
+        // A model downloaded by the app already lives in private storage: use it in place.
+        if ("file".equals(modelUri.getScheme()) && modelUri.getPath() != null) {
+            File own = new File(modelUri.getPath());
+            if (!own.isFile()) throw new IOException("Brak pliku modelu Whisper");
+            if (progress != null) progress.onProgress(100, "Model gotowy");
+            return own;
+        }
         File model = new File(context.getFilesDir(), "whisper-model.bin");
         SharedPreferences prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
         String previous = prefs.getString(PREF_MODEL_URI, "");

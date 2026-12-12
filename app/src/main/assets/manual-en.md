@@ -52,7 +52,7 @@ Dialogue dashes (“— Come here — he said.”) are not read aloud; the voice
 
 In the Audiobook tab, choose the folder with this book's audio files. The app remembers the folder, file, position and speed separately for each book. The player offers 30-second skips, file or chapter selection and 1–2× speed. Playback continues in the background. When the recording has a cover, tap it to show it while listening; tapping the cover on screen returns to the text.
 
-Synchronization needs a Whisper model (Model button). Listen from the book position finds the current e-book passage in the recording. Read from the audio position recognizes the last 12 seconds you heard and moves the text there; if the match is ambiguous it tries longer samples. Calibration (⅓ and ⅔ of the book) improves the search in the recording.
+Synchronization needs a Whisper model. In the Audiobook tab choose Download Whisper model (whisper.cpp small q8_0, about 264 MB); it is selected automatically when the download finishes. You can also choose your own .bin file. Listen from the book position finds the current e-book passage in the recording. Read from the audio position recognizes the last 12 seconds you heard and moves the text there; if the match is ambiguous it tries longer samples. Calibration (⅓ and ⅔ of the book) improves the search in the recording.
 
 ## 6. Language and help
 

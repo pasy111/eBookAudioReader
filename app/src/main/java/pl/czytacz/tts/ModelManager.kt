@@ -105,9 +105,11 @@ class ModelManager(private val context: Context) {
                 File(staging, ".complete").writeText("ok")
                 check(!dest.exists() || dest.deleteRecursively()) { "Nie można zastąpić niepełnego modelu" }
                 check(staging.renameTo(dest)) { "Nie można zatwierdzić modelu" }
-                _progress.value = Progress(v.id, v.sizeBytes, v.sizeBytes, "Zapisywanie kopii w Pobrane/Czytacz/Modele")
-                try { ModelArchives.savePublic(context, v, dest) } catch (e: CancellationException) { throw e } catch (e: Exception) {
-                    _error.value = "Model zainstalowany, ale kopia publiczna nie została zapisana: ${e.message}"
+                if (v.id != ModelCatalog.whisper.id) {
+                    _progress.value = Progress(v.id, v.sizeBytes, v.sizeBytes, "Zapisywanie kopii w Pobrane/Czytacz/Modele")
+                    try { ModelArchives.savePublic(context, v, dest) } catch (e: CancellationException) { throw e } catch (e: Exception) {
+                        _error.value = "Model zainstalowany, ale kopia publiczna nie została zapisana: ${e.message}"
+                    }
                 }
             } catch (t: CancellationException) {
                 _error.value = "Pobieranie przerwane"

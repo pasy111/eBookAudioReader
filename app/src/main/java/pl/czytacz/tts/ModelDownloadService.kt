@@ -39,7 +39,7 @@ class ModelDownloadService : Service() {
         }
         if (download != null) return START_NOT_STICKY
         val id = intent?.getStringExtra(MODEL_ID)
-        val v = (ModelCatalog.all + ModelCatalog.reverbEncoder).firstOrNull { it.id == id }
+        val v = (ModelCatalog.all + ModelCatalog.reverbEncoder + ModelCatalog.whisper).firstOrNull { it.id == id }
         if (intent?.action != START || v == null) {
             stopSelf()
             return START_NOT_STICKY

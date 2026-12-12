@@ -61,6 +61,12 @@ object ModelCatalog {
             "codec_encoder.onnx", 654_000_000, sha256 = "1f55729f7ecc54e79af8ed2d6ce23841ae86a0ef221f7c817130314ea0a0dabd"
         )),
     )
+    /** Multilingual Whisper small (q8_0) for audiobook synchronization; used through its file path, not by TTS. */
+    val whisper = ModelVariant(
+        id = "whisper-small-q8_0", engine = EngineType.REVERB,
+        title = "Whisper small q8_0", detail = "whisper.cpp · wielojęzyczny",
+        files = listOf(ModelFile("https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-small-q8_0.bin", "ggml-small-q8_0.bin", 264_464_607)),
+    )
     val all: List<ModelVariant> = reverb
 
     fun byId(id: String?): ModelVariant? = all.firstOrNull { it.id == id }
