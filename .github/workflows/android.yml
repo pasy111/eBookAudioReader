@@ -10,6 +10,19 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Checkout pinned WhisperLive engine
+        uses: actions/checkout@v4
+        with:
+          repository: malcerz/Whisper_live
+          ref: af2e27ee1976023131c94d886d1a98c707e2c1c0
+          path: vendor/whisperlive
+          sparse-checkout: |
+            whisper.cpp/src
+            whisper.cpp/include
+            whisper.cpp/ggml
+            whisper.cpp/cmake
+            whisper.cpp/LICENSE
+          persist-credentials: false
       - name: Checkout pinned Reverb Vulkan engine
         uses: actions/checkout@v4
         with:
@@ -43,6 +56,8 @@ jobs:
           cmp README.en.md app/src/main/assets/manual-en.md
       - name: Test and build Release
         run: gradle --no-daemon :app:testReleaseUnitTest :app:assembleRelease
+      - name: Verify native library is packaged
+        run: unzip -l app/build/outputs/apk/release/app-release-unsigned.apk | grep 'lib/arm64-v8a/libwhisper.so'
       - name: Verify TTS libraries
         run: |
           unzip -Z1 app/build/outputs/apk/release/app-release-unsigned.apk > /tmp/ebook-libs.txt
@@ -106,5 +121,5 @@ jobs:
           if gh release view "$tag" >/dev/null 2>&1; then
             gh release upload "$tag" eBookAudioReader-release.apk --clobber
           else
-            gh release create "$tag" eBookAudioReader-release.apk --target "$GITHUB_SHA" --title "eBookAudioReader (Reverb) – build ${GITHUB_RUN_NUMBER}" --notes "Fork: tylko Reverb TTS (CPU INT8 / Vulkan INT4), bez audiobooka, Whispera i auto-aktualizacji. Myślniki dialogowe czytane jako pauzy. Numeracja stron jak w PocketBooku. Commit: $GITHUB_SHA"
+            gh release create "$tag" eBookAudioReader-release.apk --target "$GITHUB_SHA" --title "eBookAudioReader (Reverb) – build ${GITHUB_RUN_NUMBER}" --notes "Fork: Reverb TTS INT8, audiobook z synchronizacją Whisper, nowe ustawienia, bez auto-aktualizacji. Myślniki dialogowe czytane jako pauzy. Numeracja stron jak w PocketBooku. Commit: $GITHUB_SHA"
           fi

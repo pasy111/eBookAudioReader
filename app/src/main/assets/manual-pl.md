@@ -2,15 +2,16 @@
 
 [English instructions](README.en.md)
 
-Fork aplikacji [malcerz/eBookAudioReader](https://github.com/malcerz/eBookAudioReader) uproszczony do czytnika e-booków z czytaniem na głos przez Reverb. Aplikacja działa lokalnie na Androidzie 10 lub nowszym (ARM64). Internet jest potrzebny tylko do pobrania modeli.
+Fork aplikacji [malcerz/eBookAudioReader](https://github.com/malcerz/eBookAudioReader): czytnik e-booków z czytaniem na głos przez Reverb i odtwarzaczem audiobooków zsynchronizowanym z tekstem przez Whisper. Aplikacja działa lokalnie na Androidzie 10 lub nowszym (ARM64). Internet jest potrzebny tylko do pobrania modeli.
 
 ## Funkcje
 
 - E-booki EPUB, klasyczny MOBI (KF7) i TXT UTF-8 bez DRM. Importowany jest tekst wraz z osadzonymi ilustracjami i okładkami (JPEG, PNG, GIF, WebP, BMP; animacje jako nieruchomy obraz). Nie odtwarza oryginalnego CSS ani samodzielnych grafik wektorowych SVG.
 - Pełnoekranowy czytnik: polskie dzielenie wyrazów, justowanie, tekst opływający wycięcie aparatu, trzy niezależne profile wyglądu.
 - Numeracja stron jak w czytniku PocketBook: każdy rozdział zaczyna się na nowej stronie, a liczbę stron można dopasować do PocketBooka.
-- Czytanie na głos (TTS) silnikiem Reverb: CPU INT8 lub GPU Vulkan INT4, także własnym głosem z próbki WAV. Myślniki dialogowe są czytane jako pauzy.
-- Benchmark szybkości i zużycia energii TTS oraz liczby wątków CPU.
+- Czytanie na głos (TTS) polskim lektorem Reverb (INT8, procesor). Myślniki dialogowe są czytane jako pauzy.
+- Lokalny odtwarzacz audiobooków z zapamiętaniem folderu, pliku, pozycji i prędkości (1–2×), także w tle.
+- Dwukierunkowa synchronizacja e-book ↔ audiobook lokalnym modelem Whisper.
 - Polski i angielski interfejs. Model mowy jest skonfigurowany do języka polskiego.
 
 ## 1. Instalacja i pierwsze uruchomienie
@@ -27,11 +28,11 @@ Jeżeli nie otwarto jeszcze książki, czytnik wyświetla tę instrukcję. Wybie
 - Szczypanie dwoma palcami: zmniejsz lub zwiększ czcionkę. Zmiana rozstawu o szerokość ekranu odpowiada zmianie rozmiaru o 25%.
 - Numer strony (po lewej) lub procent (po prawej): skok do strony lub pozycji procentowej.
 - Lupka: wyszukiwanie tekstu. Ikona palety: zmiana profilu (długie przytrzymanie otwiera ustawienia).
-- Koło zębate: ustawienia TTS i Czytanie.
+- Koło zębate: ustawienia (zakładki Czytanie, Głos i Audiobook). Ikona słuchawek otwiera od razu zakładkę Audiobook.
 
 W obrębie jednego wiersza słowo może zostać rozdzielone wycięciem aparatu bez dywizu (np. „prze   rywa”). Zwykłe przenoszenie między wierszami nadal korzysta z polskich reguł.
 
-W ustawieniach Czytanie wybierz krój i rozmiar czcionki, kolory, odstępy liter i słów, interlinię, dodatkowy odstęp akapitów, marginesy, justowanie i geometrię wycięcia aparatu. Zapisz profil. Zmiana wyglądu nie zmienia zapisanych offsetów książki.
+W zakładce Czytanie wybierz profil, motyw (kolor tła), jasność tekstu, krój i rozmiar czcionki, odstęp wierszy, marginesy i wyrównanie. Podgląd na górze pokazuje efekt od razu, a zmiany zapisują się automatycznie w wybranym profilu. Rzadziej używane opcje (nazwa profilu, odstępy akapitów, słów i liter, marginesy górny i dolny, wycięcie aparatu) są pod „Więcej opcji”.
 
 ## 3. Strony jak w PocketBooku
 
@@ -43,18 +44,20 @@ Numery są przybliżeniem układu PocketBooka i mogą różnić się o stronę. 
 
 ## 4. Czytanie na głos (TTS)
 
-W ustawieniach TTS pobierz wariant Reverb lub wskaż jego pliki. Dostępne są tempo i liczba wątków CPU.
+W zakładce Głos pobierz polskiego lektora Reverb (działa offline na procesorze) i ustaw tempo czytania. Przycisk Odsłuchaj próbkę pozwala sprawdzić głos. Jeśli masz już pliki modelu, wybierz „Mam już pliki modelu – wskaż je”.
 
 Przycisk książki z symbolem Play tuż za numerem strony rozpoczyna czytanie od bieżącego miejsca; ponowne dotknięcie zatrzymuje. Przytrzymaj go, aby otworzyć menu TTS, w tym czytanie własnego wpisanego lub wklejonego tekstu.
 
-Reverb oferuje CPU INT8 oraz Vulkan INT4 (wymaga kompatybilnego GPU i sterownika Vulkan). Wybierz model i dekoder odpowiednie dla wariantu. Własny głos: zainstaluj enkoder, wskaż czystą próbkę WAV (3–20 s), podaj dokładną transkrypcję i nazwę, a następnie utwórz głos lokalnie. Używaj głosów, do których masz zgodę. Enkoder własnego głosu działa na CPU. Wagi Reverb są przeznaczone do użytku niekomercyjnego (CC BY-NC 4.0).
+Myślniki dialogowe („— Chodź tu — powiedział.”) nie są odczytywane; lektor robi w ich miejscu krótką pauzę. Wyrazy z łącznikiem (biało-czerwony) i liczby ujemne pozostają bez zmian. Wagi Reverb są przeznaczone do użytku niekomercyjnego (CC BY-NC 4.0).
 
-Myślniki dialogowe („— Chodź tu — powiedział.”) nie są odczytywane; model robi w ich miejscu krótką pauzę. Wyrazy z łącznikiem (biało-czerwony) i liczby ujemne pozostają bez zmian.
+## 5. Audiobook i synchronizacja
 
-Benchmark modelu mierzy szybkość syntezy i energię telefonu bez odtwarzania dźwięku. Odłącz ładowarkę i zachowaj stałą jasność ekranu. Benchmark wątków porównuje konfiguracje CPU; nie dotyczy Vulkan.
+W zakładce Audiobook wybierz folder z plikami audio tej książki. Aplikacja zapamiętuje folder, plik, pozycję i prędkość osobno dla każdej książki. Odtwarzacz ma przewijanie o 30 sekund, wybór pliku lub rozdziału oraz prędkość 1–2×. Odtwarzanie działa w tle. Gdy nagranie ma okładkę, dotknij jej, aby wyświetlać ją podczas słuchania; dotknięcie okładki na ekranie wraca do tekstu.
 
-## 5. Język i pomoc
+Synchronizacja wymaga modelu Whisper (przycisk Model). Słuchaj od miejsca w książce znajduje w nagraniu bieżący fragment e-booka. Czytaj od miejsca w nagraniu rozpoznaje ostatnie 12 sekund usłyszanego dźwięku i przenosi tekst do tego miejsca; przy niejednoznacznym dopasowaniu próbuje dłuższych fragmentów. Kalibracja (⅓ i ⅔ książki) poprawia trafność szukania w nagraniu.
 
-W ustawieniach wybierz Polski lub English. Instrukcję można ponownie otworzyć z ustawień lub menu pod długim przytrzymaniem numeru strony/procentu. Nie usuwa to otwartej książki.
+## 6. Język i pomoc
+
+W ustawieniach przełącz język przyciskiem PL/EN w prawym górnym rogu. Instrukcję można ponownie otworzyć ikoną książki w ustawieniach lub menu pod długim przytrzymaniem numeru strony/procentu. Nie usuwa to otwartej książki.
 
 Autor oryginalnej aplikacji: [Postaw mi kawę](https://buycoffee.to/malcerz)

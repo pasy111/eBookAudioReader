@@ -8,11 +8,12 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
     <application android:name="pl.czytacz.CzytaczApp" android:label="eBookAudioReader" android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher" android:extractNativeLibs="true" android:allowBackup="false"
         android:theme="@style/Theme.EBookReader">
+        <service android:name=".AudiobookService" android:exported="false" android:foregroundServiceType="mediaPlayback"/>
         <service android:name="pl.czytacz.tts.ReadingService" android:exported="false" android:foregroundServiceType="mediaPlayback"/>
         <service android:name="pl.czytacz.tts.ModelDownloadService" android:exported="false" android:foregroundServiceType="dataSync" android:stopWithTask="false"/>
         <service android:name="pl.czytacz.tts.VulkanReverbWorker" android:exported="false" android:process=":reverb_vulkan"/>
         <service android:name="pl.czytacz.tts.ReverbWorker" android:exported="false" android:process=":reverb"/>
-        <activity android:name=".TtsSettingsActivity" android:exported="false"/>
+        <activity android:name=".WhisperSettingsActivity" android:exported="false"/>
         <activity android:name=".MainActivity" android:exported="true" android:enableOnBackInvokedCallback="false">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>

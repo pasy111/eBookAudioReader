@@ -1,14 +1,15 @@
 # eBookAudioReader — Czytacz (Reverb edition)
 
-A fork of [malcerz/eBookAudioReader](https://github.com/malcerz/eBookAudioReader) reduced to an e-book reader with Reverb text-to-speech. The app runs locally on Android 10 or newer (ARM64). Internet is needed only to download models.
+A fork of [malcerz/eBookAudioReader](https://github.com/malcerz/eBookAudioReader): an e-book reader with Reverb text-to-speech and an audiobook player synchronized with the text through Whisper. The app runs locally on Android 10 or newer (ARM64). Internet is needed only to download models.
 
 ## Features
 
 - DRM-free EPUB, classic MOBI (KF7) and UTF-8 TXT e-books. Imports text with embedded illustrations and covers (JPEG, PNG, GIF, WebP, BMP; animated images shown as stills). Original CSS and standalone SVG vector graphics are not rendered.
 - Full-screen reader: Polish hyphenation, justification, text flowing around the camera cutout, three independent appearance profiles.
 - Page numbers like on a PocketBook reader: every chapter starts on a new page, and the page count can be fitted to your PocketBook.
-- Text-to-speech (TTS) with Reverb: CPU INT8 or GPU Vulkan INT4, including custom voices from WAV samples. Dialogue dashes are read as pauses.
-- TTS speed, energy and CPU-thread benchmarks.
+- Text-to-speech (TTS) with the Reverb Polish voice (INT8, CPU). Dialogue dashes are read as pauses.
+- Local audiobook player with remembered folder, track, position and speed (1–2×), including background playback.
+- Two-way e-book ↔ audiobook synchronization with a local Whisper model.
 - Polish and English interface. The speech model is configured for Polish.
 
 ## 1. Installation and first launch
@@ -25,11 +26,11 @@ If no book has been opened, the reader displays this guide. Select the folder ic
 - Two-finger pinch: decrease or increase font size. A change in finger separation equal to the screen width changes the font size by 25%.
 - Page number (left) or percentage (right): jump to a page or percentage position.
 - Magnifying glass: text search. Palette icon: switch profile (long press opens settings).
-- Gear icon: TTS and Reading settings.
+- Gear icon: settings (Reading, Voice and Audiobook tabs). The headphones icon opens the Audiobook tab directly.
 
 Within a single line, a word may be split across the camera cutout without a hyphen (e.g. “inter   rupt”). Normal line wrapping retains Polish hyphenation rules.
 
-In Reading settings, choose font family and size, colors, letter and word spacing, line height, additional paragraph spacing, margins, justification and camera cutout geometry. Save the profile. Appearance changes preserve book offsets.
+In the Reading tab, choose a profile, theme (background color), text brightness, font family and size, line spacing, margins and justification. The preview at the top shows the result immediately, and changes are saved to the selected profile automatically. Less common options (profile name, paragraph, word and letter spacing, top and bottom margins, camera cutout) are under “More options”.
 
 ## 3. PocketBook pages
 
@@ -41,18 +42,20 @@ The numbers approximate the PocketBook layout and may differ by a page. Reopen b
 
 ## 4. Text-to-speech (TTS)
 
-In TTS settings, download a Reverb variant or select its files. Speed and CPU-thread controls are available.
+In the Voice tab, download the Reverb Polish voice (runs offline on the CPU) and set the reading speed. Play sample lets you check the voice. If you already have the model files, choose “I already have the model files – select them”.
 
 The book/play button immediately after the page number starts reading from the current position; tap again to stop. Long press opens the TTS menu, including reading your own typed or pasted text.
 
-Reverb offers CPU INT8 and Vulkan INT4 (requires a compatible GPU and Vulkan driver). Select the model and decoder for your variant. For a custom voice, install the encoder, select a clean WAV sample (3–20 s), enter its exact transcript and a name, then create the voice locally. Use voices you have permission to use. The custom voice encoder runs on CPU. Reverb weights are for non-commercial use (CC BY-NC 4.0).
+Dialogue dashes (“— Come here — he said.”) are not read aloud; the voice pauses briefly instead. Hyphenated words and negative numbers are left as they are. Reverb weights are for non-commercial use (CC BY-NC 4.0).
 
-Dialogue dashes (“— Come here — he said.”) are not read aloud; the model pauses briefly instead. Hyphenated words and negative numbers are left as they are.
+## 5. Audiobook and synchronization
 
-The model benchmark measures synthesis speed and phone energy without playing audio. Unplug the charger and keep screen brightness constant. The thread benchmark compares CPU configurations; it does not apply to Vulkan.
+In the Audiobook tab, choose the folder with this book's audio files. The app remembers the folder, file, position and speed separately for each book. The player offers 30-second skips, file or chapter selection and 1–2× speed. Playback continues in the background. When the recording has a cover, tap it to show it while listening; tapping the cover on screen returns to the text.
 
-## 5. Language and help
+Synchronization needs a Whisper model (Model button). Listen from the book position finds the current e-book passage in the recording. Read from the audio position recognizes the last 12 seconds you heard and moves the text there; if the match is ambiguous it tries longer samples. Calibration (⅓ and ⅔ of the book) improves the search in the recording.
 
-Choose Polski or English in settings. Reopen this guide from settings or the menu reached by long-pressing the page number/percentage. This does not delete the open book.
+## 6. Language and help
+
+Switch the language with the PL/EN button in the top right corner of settings. Reopen this guide with the book icon in settings or the menu reached by long-pressing the page number/percentage. This does not delete the open book.
 
 Original app author: [Buy me a coffee](https://buycoffee.to/malcerz)
