@@ -129,6 +129,26 @@ final class PocketBookPages {
      * characters per line are searched too, so that [offset] lands on that page. Returns
      * {charsPerLine, linesPerPage} or null when the numbers cannot be matched.
      */
+    /**
+     * Fits the layout to several places seen on the PocketBook (e.g. from photos): [offsets][i] is shown
+     * as page [pages][i] of [totalPages]. Characters per line are searched so the sum of page errors is
+     * smallest; lines per page then give exactly [totalPages].
+     */
+    float[] calibrate(int totalPages,int[] pages,int[] offsets,float charsPerLine){
+        if(totalPages<1)return null;
+        if(pages.length==0)return calibrate(totalPages,0,0,charsPerLine);
+        float[] best=null;long bestError=Long.MAX_VALUE;float bestDistance=Float.MAX_VALUE;
+        for(float cpl=MIN_CHARS;cpl<=MAX_CHARS;cpl+=.5f){
+            float lpp=solveLinesPerPage(cpl,totalPages);
+            if(lpp<0)continue;
+            int[] starts=starts(cpl,lpp);long error=0;
+            for(int i=0;i<pages.length;i++)error+=Math.abs(pageAt(starts,offsets[i])-pages[i]);
+            float distance=Math.abs(cpl-charsPerLine);
+            if(error<bestError||error==bestError&&distance<bestDistance){best=new float[]{cpl,lpp};bestError=error;bestDistance=distance;}
+        }
+        return best;
+    }
+
     float[] calibrate(int totalPages,int currentPage,int offset,float charsPerLine){
         if(totalPages<1)return null;
         if(currentPage<1){

@@ -110,7 +110,7 @@ public final class MainActivity extends AppCompatActivity implements ReaderView.
         pageLabel=toolbarText("…",tr("Numer strony","Page number"),1.45f);
         ttsIcon=toolbarIcon(R.drawable.ic_tts_play,tr("Czytaj na głos (TTS)","Read aloud (TTS)"),this::toggleTts,this::ttsMenu);
         toolbarIcon(R.drawable.ic_open,tr("Biblioteka książek","Book library"),this::libraryDialog,this::openBook);
-        toolbarIcon(R.drawable.ic_photo,tr("Znajdź miejsce ze zdjęcia strony czytnika","Find the place from a photo of the e-reader page"),this::photoMenu,null);
+        toolbarIcon(R.drawable.ic_photo,tr("Synchronizacja z czytnikiem (zdjęcie strony / to miejsce na czytniku)","Sync with the e-reader (page photo / this place on the e-reader)"),this::photoMenu,this::takePagePhoto);
         toolbarIcon(R.drawable.ic_profile,tr("Zmień profil","Switch profile"),this::chooseProfile,this::editProfile);
         toolbarIcon(R.drawable.ic_settings,tr("Ustawienia","Settings"),()->openSettings(SettingsScreenHost.TAB_READING),null);
         toolbarIcon(R.drawable.ic_search,tr("Szukaj w tekście","Search text"),this::searchDialog,null);
@@ -659,15 +659,55 @@ public final class MainActivity extends AppCompatActivity implements ReaderView.
         if(loading||syncStop!=null||showingGuide||reader.length()==0){
             Toast.makeText(this,tr("Najpierw otwórz książkę","Open a book first"),Toast.LENGTH_SHORT).show();return;
         }
-        new MaterialAlertDialogBuilder(this).setTitle(tr("Znajdź miejsce ze zdjęcia","Find the place from a photo"))
-            .setMessage(tr("Sfotografuj całą stronę czytnika (np. PocketBooka) z tą samą książką. Aplikacja rozpozna tekst i przejdzie do tego miejsca, a potem może włączyć audiobook od tego fragmentu.",
-                "Photograph the whole page of your e-reader (e.g. PocketBook) showing the same book. The app recognizes the text, jumps there, and can then start the audiobook from that passage."))
-            .setPositiveButton(tr("Zrób zdjęcie","Take photo"),(d,i)->takePagePhoto())
-            .setNeutralButton(tr("Z galerii","From gallery"),(d,i)->{
-                Intent pick=new Intent(Intent.ACTION_GET_CONTENT).setType("image/*").addCategory(Intent.CATEGORY_OPENABLE);
-                try{startActivityForResult(pick,PHOTO_PICK);}catch(android.content.ActivityNotFoundException e){Toast.makeText(this,e.getMessage(),Toast.LENGTH_LONG).show();}
-            })
-            .setNegativeButton(tr("Anuluj","Cancel"),null).show();
+        CharSequence[] items={
+            tr("Czytnik → aplikacja: zrób zdjęcie strony","E-reader → app: take a photo of the page"),
+            tr("Czytnik → aplikacja: zdjęcie z galerii","E-reader → app: photo from the gallery"),
+            tr("Aplikacja → czytnik: pokaż, jak znaleźć to miejsce","App → e-reader: show how to find this place")};
+        new MaterialAlertDialogBuilder(this).setTitle(tr("Synchronizacja z czytnikiem","Sync with the e-reader")).setItems(items,(d,i)->{
+            switch(i){
+                case 0 -> takePagePhoto();
+                case 1 -> {
+                    Intent pick=new Intent(Intent.ACTION_GET_CONTENT).setType("image/*").addCategory(Intent.CATEGORY_OPENABLE);
+                    try{startActivityForResult(pick,PHOTO_PICK);}catch(android.content.ActivityNotFoundException e){Toast.makeText(this,e.getMessage(),Toast.LENGTH_LONG).show();}
+                }
+                default -> toEReader();
+            }
+        }).setNegativeButton(tr("Anuluj","Cancel"),null).show();
+    }
+    /** Where the app is now, as the PocketBook shows it: its page number and a unique phrase to search for. */
+    private void toEReader(){
+        if(loading||showingGuide||reader.length()==0)return;
+        final String book=reader.syncText();final int at=reader.getAnchor();
+        final String page=reader.pageLabel(),percent=String.format(UiLanguage.locale(),"%.1f%%",reader.progressPercent());
+        final boolean fitted=audioBookKey!=null&&!prefs.getString("pocket.points."+audioBookKey,"").isEmpty();
+        io.execute(()->{
+            PageFinder.Phrase phrase=PageFinder.uniquePhrase(book,at);
+            runOnUiThread(()->{
+                if(isDestroyed())return;
+                LinearLayout panel=new LinearLayout(this);panel.setOrientation(LinearLayout.VERTICAL);
+                int pad=Math.round(reader.dp(20));panel.setPadding(pad,pad/2,pad,0);
+                int ink=MaterialColors.getColor(this,com.google.android.material.R.attr.colorOnSurface,0xff222222);
+                java.util.function.BiConsumer<String,String> row=(label,value)->{
+                    TextView l=new TextView(this);l.setText(label);l.setTextSize(13);l.setAlpha(.7f);l.setTextColor(ink);l.setPadding(0,pad/2,0,0);panel.addView(l);
+                    TextView v=new TextView(this);v.setText(value);v.setTextSize(22);v.setTextColor(ink);v.setTextIsSelectable(true);panel.addView(v);
+                };
+                if(phrase!=null)row.accept(tr("Wpisz w wyszukiwarkę PocketBooka (lupa):","Type into the PocketBook search (magnifier):"),"„"+phrase.text()+"”");
+                row.accept(tr("Albo przejdź do strony","Or go to page"),page+(fitted?"":tr("  (przybliżona)","  (approximate)")));
+                row.accept(tr("Postęp","Progress"),percent);
+                if(!fitted){
+                    TextView hint=new TextView(this);hint.setTextSize(13);hint.setAlpha(.7f);hint.setTextColor(ink);hint.setPadding(0,pad/2,0,0);
+                    hint.setText(tr("Numer strony stanie się dokładny po 1–3 zdjęciach strony PocketBooka z widocznym numerem na dole (np. 203 / 455).",
+                        "The page number becomes exact after 1–3 photos of a PocketBook page showing its number at the bottom (e.g. 203 / 455)."));
+                    panel.addView(hint);
+                }
+                AlertDialog.Builder b=new MaterialAlertDialogBuilder(this).setTitle(tr("To miejsce na czytniku","This place on the e-reader")).setView(panel).setNegativeButton("OK",null);
+                if(phrase!=null)b.setPositiveButton(tr("Kopiuj frazę","Copy phrase"),(d,i)->{
+                    android.content.ClipboardManager clip=(android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE);
+                    clip.setPrimaryClip(android.content.ClipData.newPlainText("phrase",phrase.text()));
+                });
+                b.show();
+            });
+        });
     }
     private void takePagePhoto(){
         try{
@@ -746,14 +786,45 @@ public final class MainActivity extends AppCompatActivity implements ReaderView.
             return;
         }
         reader.jumpToSync(match.offset());position(reader.getAnchor());
+        if(match.page()>0)learnPocketPage(match);
         boolean hasAudio=audio!=null&&!audio.tracks().isEmpty();
         AlertDialog.Builder b=new MaterialAlertDialogBuilder(this).setTitle(tr("Znaleziono","Found"))
             .setMessage(tr("Przeszedłem do tego miejsca w książce (strona ","Moved to this place in the book (page ")+reader.pageLabel()+")."
+                +(match.page()>0?tr(" Na zdjęciu PocketBooka: ","\nOn the PocketBook photo: ")+match.page()+"/"+match.total()+tr(" – numeracja stron dopasowuje się do niego z każdym zdjęciem."," – page numbers are fitted to it with every photo."):"")
                 +(hasAudio?tr(" Możesz teraz włączyć audiobook od tego fragmentu."," You can now start the audiobook from this passage."):""))
             .setNegativeButton(tr("Czytaj na głos","Read aloud"),(d,i)->readFrom(match.offset()))
             .setNeutralButton("OK",null);
         if(hasAudio)b.setPositiveButton(tr("Słuchaj audiobooka","Play audiobook"),(d,i)->syncFrom(match.offset()));
         b.show();
+    }
+    /**
+     * The PocketBook footer on a photo ("203 / 455") is a calibration point: keeps the last few per book
+     * and refits characters per line and lines per page, so the app shows the same page numbers.
+     */
+    private void learnPocketPage(PageFinder.Match match){
+        String key=audioBookKey;if(key==null)return;
+        java.util.ArrayList<int[]> points=new java.util.ArrayList<>();
+        for(String p:prefs.getString("pocket.points."+key,"").split(";")){
+            String[] f=p.split(":");
+            if(f.length!=3)continue;
+            try{int[] v={Integer.parseInt(f[0]),Integer.parseInt(f[1]),Integer.parseInt(f[2])};if(v[2]==match.total()&&Math.abs(v[0]-match.offset())>20)points.add(v);}
+            catch(NumberFormatException ignored){}
+        }
+        points.add(new int[]{match.offset(),match.page(),match.total()});
+        while(points.size()>8)points.remove(0);
+        StringBuilder saved=new StringBuilder();
+        int[] pages=new int[points.size()],offsets=new int[points.size()];
+        for(int i=0;i<points.size();i++){int[] v=points.get(i);offsets[i]=v[0];pages[i]=v[1];saved.append(v[0]).append(':').append(v[1]).append(':').append(v[2]).append(';');}
+        prefs.edit().putString("pocket.points."+key,saved.toString()).apply();
+        java.util.function.Supplier<float[]> task=reader.pocketCalibration(match.total(),pages,offsets);
+        io.execute(()->{
+            float[] fit=task.get();
+            runOnUiThread(()->{
+                if(isDestroyed()||fit==null||!key.equals(audioBookKey))return;
+                prefs.edit().putFloat("pocket.chars",fit[0]).putFloat("pocket.lines",fit[1]).apply();
+                reader.setPocketLayout(fit[0],fit[1]);updateProgress();
+            });
+        });
     }
     private void readFrom(int offset){
         if(audio!=null)audio.pause();

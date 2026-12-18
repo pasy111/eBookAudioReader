@@ -41,9 +41,11 @@ In the Reading tab, choose a profile, theme (background color), text brightness,
 
 The folder icon opens the list of books with reading progress; ▶ marks the open book. Choose a book to open it: its reading position, audiobook folder, track, audio position, speed and synchronization calibration come back. Add from file imports a new book (importing the same book again keeps its state). Manage lets you rename a book or remove it from the library; audiobook files and the Whisper model stay. Long-pressing the folder icon opens the file picker directly.
 
-## 4. Photo of another e-reader's page
+## 4. Sync with the e-reader (PocketBook)
 
-The camera icon lets you photograph a page of the same book on another e-reader (e.g. PocketBook) or pick the photo from the gallery. The app recognizes the text on the phone (no internet), finds the passage in the open book and jumps there. You can then start the audiobook from that passage (through Whisper) or read aloud. A sharp photo of the whole page without glare works best.
+**E-reader → app.** The camera icon (long press opens the camera directly) lets you photograph a page of the same book on another e-reader (e.g. PocketBook) or pick the photo from the gallery. The app recognizes the text on the phone (no internet), finds the passage in the open book and jumps there. You can then start the audiobook from that passage (through Whisper) or read aloud. A sharp photo of the whole page without glare works best. When the photo shows the PocketBook page number (e.g. 203 / 455), the app fits its page numbers to it; after 1–3 photos the page numbers match.
+
+**App → e-reader.** Camera icon → App → e-reader shows a short phrase from the current place that occurs only once in the book (type it into the PocketBook search), the PocketBook page number and the percentage. Copy phrase puts it on the clipboard.
 
 ## 5. PocketBook pages
 

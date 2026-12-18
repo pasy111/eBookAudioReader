@@ -187,6 +187,10 @@ final class ReaderView extends View {
     int pocketPageCount(){return pocketStarts==null?0:pocketStarts.length;}
     /** Fits the PocketBook layout to its page count (and page at the current place, when above 0). */
     /** Captures the book and place on the UI thread; the returned task may run on any thread. */
+    java.util.function.Supplier<float[]> pocketCalibration(int totalPages,int[] pages,int[] offsets){
+        PocketBookPages model=pocket;float chars=pocketChars;
+        return ()->model==null?null:model.calibrate(totalPages,pages,offsets,chars);
+    }
     java.util.function.Supplier<float[]> pocketCalibration(int totalPages,int currentPage){
         PocketBookPages model=pocket;int offset=getAnchor();float chars=pocketChars;
         return ()->model==null?null:model.calibrate(totalPages,currentPage,offset,chars);

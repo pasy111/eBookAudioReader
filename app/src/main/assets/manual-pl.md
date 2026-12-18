@@ -43,9 +43,11 @@ W zakładce Czytanie wybierz profil, motyw (kolor tła), jasność tekstu, krój
 
 Ikona folderu otwiera listę książek z postępem czytania; ▶ oznacza otwartą książkę. Wybierz książkę, aby ją otworzyć: wraca pozycja czytania, folder audiobooka, plik, pozycja nagrania, prędkość i kalibracja synchronizacji. Dodaj z pliku importuje nową książkę (ponowny import tej samej książki zachowuje jej stan). Zarządzaj pozwala zmienić tytuł lub usunąć książkę z biblioteki; pliki audiobooka i model Whisper zostają. Przytrzymanie ikony folderu od razu otwiera wybór pliku.
 
-## 4. Zdjęcie strony z innego czytnika
+## 4. Synchronizacja z czytnikiem (PocketBook)
 
-Ikona aparatu pozwala zrobić zdjęcie strony tej samej książki na innym czytniku (np. PocketBooku) albo wybrać je z galerii. Aplikacja rozpoznaje tekst na telefonie (bez internetu), odnajduje ten fragment w otwartej książce i przechodzi do niego. Potem możesz od razu włączyć audiobook od tego fragmentu (przez Whisper) albo czytanie na głos. Najlepiej działa ostre zdjęcie całej strony bez odblasków.
+**Czytnik → aplikacja.** Ikona aparatu pozwala zrobić zdjęcie (przytrzymanie od razu otwiera aparat) strony tej samej książki na innym czytniku (np. PocketBooku) albo wybrać je z galerii. Aplikacja rozpoznaje tekst na telefonie (bez internetu), odnajduje ten fragment w otwartej książce i przechodzi do niego. Potem możesz od razu włączyć audiobook od tego fragmentu (przez Whisper) albo czytanie na głos. Najlepiej działa ostre zdjęcie całej strony bez odblasków. Jeśli na zdjęciu widać numer strony PocketBooka (np. 203 / 455), aplikacja dopasowuje do niego swoją numerację; po 1–3 zdjęciach numery stron się zgadzają.
+
+**Aplikacja → czytnik.** Ikona aparatu → Aplikacja → czytnik pokazuje krótką frazę z bieżącego miejsca, która występuje w książce tylko raz (wpisz ją w wyszukiwarkę PocketBooka), numer strony PocketBooka i procent. Przycisk Kopiuj frazę kopiuje ją do schowka.
 
 ## 5. Strony jak w PocketBooku
 

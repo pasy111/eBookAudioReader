@@ -38,4 +38,22 @@ public class PageFinderTest {
     @Test public void joinsHyphenatedLines(){
         assertEquals("przerywa tekst",PageFinder.clean("prze-\nrywa tekst"));
     }
+    @Test public void readsPocketBookFooter(){
+        String ocr="z nim pójść, bo ktoś chce się z nami widzieć.\n203 / 455\n3 str. do końca rozdziału\n";
+        assertArrayEquals(new int[]{203,455},PageFinder.footerPage(ocr));
+        assertEquals("z nim pójść, bo ktoś chce się z nami widzieć.\n",PageFinder.withoutFooter(ocr));
+        assertNull(PageFinder.footerPage("tekst bez stopki"));
+    }
+
+    @Test public void uniquePhraseLocatesPlace(){
+        String text="Ala ma kota. Kot ma Alę.\n\nPotem Ala ma psa, a kot, ten sam kot, ma dość.";
+        int at=text.indexOf("Potem");
+        PageFinder.Phrase p=PageFinder.uniquePhrase(text,at);
+        assertNotNull(p);
+        assertEquals("Potem Ala",p.text());
+        assertEquals(at,p.offset());
+        // Words split by punctuation are not one search phrase on the e-reader.
+        PageFinder.Phrase q=PageFinder.uniquePhrase(text,text.indexOf("kot, ten"));
+        assertEquals("ten sam",q.text());
+    }
 }

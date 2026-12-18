@@ -50,4 +50,15 @@ public class PocketBookPagesTest {
         float[] totalOnly=p.calibrate(device.length,0,0,38);
         assertEquals(device.length,p.count(totalOnly[0],totalOnly[1]));
     }
+    @Test public void calibrationFromSeveralPhotos(){
+        ArrayList<Integer> breaks=new ArrayList<>();String text=book(12,breaks);
+        PocketBookPages p=new PocketBookPages(text,breaks,List.of(0));
+        int[] device=p.starts(31,27);
+        int[] pages={device.length/5+1,device.length/2+1,device.length*4/5+1};
+        int[] offsets={device[pages[0]-1],device[pages[1]-1],device[pages[2]-1]};
+        float[] fit=p.calibrate(device.length,pages,offsets,38);
+        int[] ours=p.starts(fit[0],fit[1]);
+        assertEquals(device.length,ours.length);
+        for(int i=0;i<3;i++)assertTrue(Math.abs(PocketBookPages.pageAt(ours,offsets[i])-pages[i])<=1);
+    }
 }
