@@ -635,7 +635,7 @@ public final class MainActivity extends AppCompatActivity implements ReaderView.
     }
     @Override public void position(int offset) {
         if(!showingGuide&&audioBookKey!=null&&!"guide".equals(audioBookKey))
-            prefs.edit().putInt("offset."+audioBookKey,offset).putInt("visual."+audioBookKey,reader.visualAnchor()).putFloat("progress."+audioBookKey,reader.progressPercent()).apply();
+            prefs.edit().putInt("offset."+audioBookKey,offset).putInt("visual."+audioBookKey,reader.visualAnchor()).putFloat("progress."+audioBookKey,(float)reader.progressPercent()).apply();
         updateProgress();
     }
     /** Long press on a word: start reading aloud or the audiobook from that word. */
