@@ -29,7 +29,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.ExecutorService;
 
 public final class MainActivity extends AppCompatActivity implements ReaderView.Listener, SettingsCallbacks {
-    private static final int OPEN=42, AUDIO_FOLDER=43, LIMIT=BookImporter.MAX_FILE;
+    private static final int OPEN=42, AUDIO_FOLDER=43, LIMIT=BookImporter.MAX_FILE, PHOTO=44, PHOTO_PICK=45;
     private final ExecutorService io=Executors.newSingleThreadExecutor();
     private SharedPreferences prefs;
     private ReaderView reader;
@@ -109,7 +109,8 @@ public final class MainActivity extends AppCompatActivity implements ReaderView.
         toolbar.setElevation(0);
         pageLabel=toolbarText("…",tr("Numer strony","Page number"),1.45f);
         ttsIcon=toolbarIcon(R.drawable.ic_tts_play,tr("Czytaj na głos (TTS)","Read aloud (TTS)"),this::toggleTts,this::ttsMenu);
-        toolbarIcon(R.drawable.ic_open,tr("Otwórz książkę","Open book"),this::openBook,null);
+        toolbarIcon(R.drawable.ic_open,tr("Biblioteka książek","Book library"),this::libraryDialog,this::openBook);
+        toolbarIcon(R.drawable.ic_photo,tr("Znajdź miejsce ze zdjęcia strony czytnika","Find the place from a photo of the e-reader page"),this::photoMenu,null);
         toolbarIcon(R.drawable.ic_profile,tr("Zmień profil","Switch profile"),this::chooseProfile,this::editProfile);
         toolbarIcon(R.drawable.ic_settings,tr("Ustawienia","Settings"),()->openSettings(SettingsScreenHost.TAB_READING),null);
         toolbarIcon(R.drawable.ic_search,tr("Szukaj w tekście","Search text"),this::searchDialog,null);
@@ -131,8 +132,9 @@ public final class MainActivity extends AppCompatActivity implements ReaderView.
         reader.setProfile(Profile.load(prefs,active));
         reader.setSimulate(simulate);
         reader.setPocketLayout(prefs.getFloat("pocket.chars",PocketBookPages.DEFAULT_CHARS_PER_LINE),prefs.getFloat("pocket.lines",PocketBookPages.DEFAULT_LINES_PER_PAGE));
-        File file=new File(getFilesDir(),"book.txt");
-        if(file.exists()) {reader.setBook("",0);loadSaved(file);}
+        String current=prefs.getString("current","");
+        boolean legacy=new File(getFilesDir(),Library.TEXT).isFile();
+        if(legacy||Library.exists(this,current)) {reader.setBook("",0);loadBook(legacy?null:current);}
         else {showingGuide=true;controlsVisible=true;reader.setBook(UserGuide.load(this),0);setAudioBook("guide");}
         applyScreenMode();
         audioBound=bindService(new Intent(this,AudiobookService.class),audioConnection,BIND_AUTO_CREATE);
@@ -173,21 +175,6 @@ public final class MainActivity extends AppCompatActivity implements ReaderView.
     private void setAudioBook(String key){
         if(audioBookKey!=null&&!audioBookKey.equals(key))ReaderTts.stop(this);
         audioBookKey=key;if(audio!=null)audio.selectBook(key);
-    }
-    private static String bookKey(String text,java.util.List<BookImages.Image> images){
-        if(!text.isEmpty())return audioKey(text);
-        // Image-only books have no textual identity: distinguish them by their contents.
-        try{
-            java.security.MessageDigest digest=java.security.MessageDigest.getInstance("SHA-256");
-            for(BookImages.Image image:images)digest.update(image.bytes());
-            return "images-"+java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(digest.digest());
-        }catch(java.security.NoSuchAlgorithmException e){throw new IllegalStateException(e);}
-    }
-    private static String audioKey(String text){
-        try{
-            byte[] hash=java.security.MessageDigest.getInstance("SHA-256").digest(text.getBytes(StandardCharsets.UTF_8));
-            StringBuilder b=new StringBuilder();for(byte v:hash)b.append(String.format(Locale.ROOT,"%02x",v&255));return b.toString();
-        }catch(java.security.NoSuchAlgorithmException e){throw new IllegalStateException(e);}
     }
     private boolean updateCoverUi(){
         if(coverPanel==null)return false;
@@ -274,14 +261,15 @@ public final class MainActivity extends AppCompatActivity implements ReaderView.
         long s=Math.max(0,ms/1000);return String.format(Locale.ROOT,"%d:%02d:%02d",s/3600,(s/60)%60,s%60);
     }
     private void audioMenu(){openSettings(SettingsScreenHost.TAB_AUDIO);}
-    private void sync(boolean toAudio){sync(toAudio,false);}
-    private void sync(boolean toAudio,boolean calibration){
+    private void sync(boolean toAudio){sync(toAudio,false,-1);}
+    private void sync(boolean toAudio,boolean calibration){sync(toAudio,calibration,-1);}
+    private void sync(boolean toAudio,boolean calibration,int from){
         if(syncStop!=null||audio==null||audio.tracks().isEmpty()||loading)return;
         String model=getSharedPreferences("whisper",MODE_PRIVATE).getString("model_uri","");
         if(model.isEmpty()){Toast.makeText(this,tr("Wybierz model Whisper","Select Whisper model"),Toast.LENGTH_LONG).show();startActivity(new Intent(this,WhisperSettingsActivity.class));return;}
         ReaderTts.stop(this);audio.pause();
         final String key=audioBookKey,book=reader.syncText();
-        final int offset=reader.getAnchor(),pageEnd=reader.visibleEnd(),track=audio.index();
+        final int offset=from>=0?from:reader.getAnchor(),pageEnd=from>=0?Math.min(book.length(),Math.max(reader.visibleEnd(),from+1500)):reader.visibleEnd(),track=audio.index();
         final long time=audio.position();
         final java.util.List<AudiobookService.Track> tracks=new java.util.ArrayList<>(audio.tracks());
         final java.util.concurrent.atomic.AtomicBoolean stop=new java.util.concurrent.atomic.AtomicBoolean();
@@ -645,24 +633,205 @@ public final class MainActivity extends AppCompatActivity implements ReaderView.
         if(controlsVisible) { controlsVisible=false; applyScreenMode(); }
         else super.onBackPressed();
     }
-    @Override public void position(int offset) { if(!showingGuide)prefs.edit().putInt("offset",offset).putInt("visualOffset",reader.visualAnchor()).apply(); updateProgress(); }
-    @Override public void word(String word,int start,int end) {
-        Toast.makeText(this,word+" ["+start+"–"+end+")",Toast.LENGTH_SHORT).show();
+    @Override public void position(int offset) {
+        if(!showingGuide&&audioBookKey!=null&&!"guide".equals(audioBookKey))
+            prefs.edit().putInt("offset."+audioBookKey,offset).putInt("visual."+audioBookKey,reader.visualAnchor()).putFloat("progress."+audioBookKey,reader.progressPercent()).apply();
+        updateProgress();
     }
-    private void loadSaved(File file) {
+    /** Long press on a word: start reading aloud or the audiobook from that word. */
+    @Override public void word(String word,int start,int end) {
+        if(loading||syncStop!=null)return;
+        reader.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS);
+        boolean hasAudio=audio!=null&&!audio.tracks().isEmpty()&&!showingGuide;
+        java.util.ArrayList<CharSequence> items=new java.util.ArrayList<>();
+        java.util.ArrayList<Runnable> actions=new java.util.ArrayList<>();
+        items.add(tr("Czytaj na głos od tego miejsca (TTS)","Read aloud from here (TTS)"));actions.add(()->readFrom(start));
+        if(hasAudio){items.add(tr("Słuchaj audiobooka od tego miejsca","Play the audiobook from here"));actions.add(()->syncFrom(start));}
+        else if(!showingGuide){items.add(tr("Słuchaj audiobooka od tego miejsca (wybierz folder)","Play the audiobook from here (choose folder)"));actions.add(()->openSettings(SettingsScreenHost.TAB_AUDIO));}
+        TextView title=new TextView(this);title.setText("„"+word+"”");title.setTextSize(18);
+        int pad=Math.round(reader.dp(20));title.setPadding(pad,pad,pad,pad/2);
+        title.setTextColor(MaterialColors.getColor(this,com.google.android.material.R.attr.colorOnSurface,0xff222222));
+        new MaterialAlertDialogBuilder(this).setCustomTitle(title).setItems(items.toArray(new CharSequence[0]),(d,i)->actions.get(i).run()).show();
+    }
+    private File photoFile;
+    /** Photo of the same page on another e-reader → the place in this book (and in the audiobook). */
+    private void photoMenu(){
+        if(loading||syncStop!=null||showingGuide||reader.length()==0){
+            Toast.makeText(this,tr("Najpierw otwórz książkę","Open a book first"),Toast.LENGTH_SHORT).show();return;
+        }
+        new MaterialAlertDialogBuilder(this).setTitle(tr("Znajdź miejsce ze zdjęcia","Find the place from a photo"))
+            .setMessage(tr("Sfotografuj całą stronę czytnika (np. PocketBooka) z tą samą książką. Aplikacja rozpozna tekst i przejdzie do tego miejsca, a potem może włączyć audiobook od tego fragmentu.",
+                "Photograph the whole page of your e-reader (e.g. PocketBook) showing the same book. The app recognizes the text, jumps there, and can then start the audiobook from that passage."))
+            .setPositiveButton(tr("Zrób zdjęcie","Take photo"),(d,i)->takePagePhoto())
+            .setNeutralButton(tr("Z galerii","From gallery"),(d,i)->{
+                Intent pick=new Intent(Intent.ACTION_GET_CONTENT).setType("image/*").addCategory(Intent.CATEGORY_OPENABLE);
+                try{startActivityForResult(pick,PHOTO_PICK);}catch(android.content.ActivityNotFoundException e){Toast.makeText(this,e.getMessage(),Toast.LENGTH_LONG).show();}
+            })
+            .setNegativeButton(tr("Anuluj","Cancel"),null).show();
+    }
+    private void takePagePhoto(){
+        try{
+            File dir=new File(getCacheDir(),"photos");dir.mkdirs();
+            photoFile=new File(dir,"page.jpg");photoFile.delete();
+            Uri target=androidx.core.content.FileProvider.getUriForFile(this,getPackageName()+".photos",photoFile);
+            Intent camera=new Intent(android.provider.MediaStore.ACTION_IMAGE_CAPTURE).putExtra(android.provider.MediaStore.EXTRA_OUTPUT,target)
+                .addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION|Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            camera.setClipData(android.content.ClipData.newRawUri("page",target));
+            startActivityForResult(camera,PHOTO);
+        }catch(Exception e){Toast.makeText(this,tr("Nie można uruchomić aparatu: ","Cannot start the camera: ")+e.getMessage(),Toast.LENGTH_LONG).show();}
+    }
+    private void recognizePage(Uri image){
+        if(loading||reader.length()==0)return;
+        final String book=reader.syncText();final int expected=reader.getAnchor();final String key=audioBookKey;
+        LinearLayout panel=new LinearLayout(this);panel.setOrientation(LinearLayout.VERTICAL);
+        int pad=Math.round(reader.dp(20));panel.setPadding(pad,pad,pad,pad);
+        TextView status=new TextView(this);status.setText(tr("Rozpoznawanie tekstu na zdjęciu…","Recognizing text in the photo…"));panel.addView(status);
+        panel.addView(new ProgressBar(this),new LinearLayout.LayoutParams(-1,Math.round(reader.dp(36))));
+        AlertDialog busy=new MaterialAlertDialogBuilder(this).setView(panel).setCancelable(false).create();busy.show();
+        io.execute(()->{
+            android.graphics.Bitmap bitmap;
+            try{bitmap=decodePhoto(image);}
+            catch(Exception|OutOfMemoryError e){runOnUiThread(()->{busy.dismiss();photoResult(null,tr("Nie można wczytać zdjęcia: ","Cannot read the photo: ")+e.getMessage());});return;}
+            runOnUiThread(()->{if(!isDestroyed())recognizeBitmap(bitmap,busy,status,book,expected,key);});
+        });
+    }
+    /** Photo downscaled to at most 3200 px and turned upright (the OCR needs no more, and 50 MP would not fit in memory). */
+    private android.graphics.Bitmap decodePhoto(Uri image)throws IOException{
+        android.graphics.BitmapFactory.Options bounds=new android.graphics.BitmapFactory.Options();bounds.inJustDecodeBounds=true;
+        try(InputStream in=getContentResolver().openInputStream(image)){android.graphics.BitmapFactory.decodeStream(in,null,bounds);}
+        if(bounds.outWidth<=0||bounds.outHeight<=0)throw new IOException(tr("To nie jest zdjęcie","Not an image"));
+        int sample=1;while(Math.max(bounds.outWidth,bounds.outHeight)/sample>3200)sample*=2;
+        android.graphics.BitmapFactory.Options options=new android.graphics.BitmapFactory.Options();options.inSampleSize=sample;
+        android.graphics.Bitmap bitmap;
+        try(InputStream in=getContentResolver().openInputStream(image)){bitmap=android.graphics.BitmapFactory.decodeStream(in,null,options);}
+        if(bitmap==null)throw new IOException(tr("To nie jest zdjęcie","Not an image"));
+        int degrees=0;
+        try(InputStream in=getContentResolver().openInputStream(image)){
+            if(in!=null)switch(new android.media.ExifInterface(in).getAttributeInt(android.media.ExifInterface.TAG_ORIENTATION,android.media.ExifInterface.ORIENTATION_NORMAL)){
+                case android.media.ExifInterface.ORIENTATION_ROTATE_90 -> degrees=90;
+                case android.media.ExifInterface.ORIENTATION_ROTATE_180 -> degrees=180;
+                case android.media.ExifInterface.ORIENTATION_ROTATE_270 -> degrees=270;
+                default -> {}
+            }
+        }catch(Exception ignored){}
+        if(degrees!=0){
+            android.graphics.Matrix m=new android.graphics.Matrix();m.postRotate(degrees);
+            android.graphics.Bitmap upright=android.graphics.Bitmap.createBitmap(bitmap,0,0,bitmap.getWidth(),bitmap.getHeight(),m,true);
+            if(upright!=bitmap){bitmap.recycle();bitmap=upright;}
+        }
+        return bitmap;
+    }
+    private void recognizeBitmap(android.graphics.Bitmap bitmap,AlertDialog busy,TextView status,String book,int expected,String key){
+        com.google.mlkit.vision.common.InputImage input=com.google.mlkit.vision.common.InputImage.fromBitmap(bitmap,0);
+        com.google.mlkit.vision.text.TextRecognizer recognizer=com.google.mlkit.vision.text.TextRecognition.getClient(com.google.mlkit.vision.text.latin.TextRecognizerOptions.DEFAULT_OPTIONS);
+        recognizer.process(input).addOnSuccessListener(text->{
+            status.setText(tr("Szukanie fragmentu w książce…","Looking for the passage in the book…"));
+            String ocr=text.getText();
+            io.execute(()->{
+                PageFinder.Match match=PageFinder.find(book,ocr,expected);
+                runOnUiThread(()->{
+                    if(isDestroyed())return;
+                    busy.dismiss();recognizer.close();
+                    if(!java.util.Objects.equals(key,audioBookKey))return;
+                    photoResult(match,ocr.trim().isEmpty()?tr("Na zdjęciu nie rozpoznano tekstu. Zrób ostre zdjęcie całej strony, bez odblasków.","No text was recognized. Take a sharp photo of the whole page, without glare.")
+                        :tr("Nie znaleziono tego fragmentu w otwartej książce. Upewnij się, że to ta sama książka i że strona jest ostra.","This passage was not found in the open book. Make sure it is the same book and the page is sharp."));
+                });
+            });
+        }).addOnFailureListener(e->{busy.dismiss();recognizer.close();photoResult(null,tr("Rozpoznawanie tekstu nie powiodło się: ","Text recognition failed: ")+e.getMessage());});
+    }
+    private void photoResult(PageFinder.Match match,String failure){
+        if(match==null){
+            new MaterialAlertDialogBuilder(this).setTitle(tr("Nie znaleziono","Not found")).setMessage(failure)
+                .setPositiveButton(tr("Spróbuj ponownie","Try again"),(d,i)->photoMenu()).setNegativeButton(tr("Zamknij","Close"),null).show();
+            return;
+        }
+        reader.jumpToSync(match.offset());position(reader.getAnchor());
+        boolean hasAudio=audio!=null&&!audio.tracks().isEmpty();
+        AlertDialog.Builder b=new MaterialAlertDialogBuilder(this).setTitle(tr("Znaleziono","Found"))
+            .setMessage(tr("Przeszedłem do tego miejsca w książce (strona ","Moved to this place in the book (page ")+reader.pageLabel()+")."
+                +(hasAudio?tr(" Możesz teraz włączyć audiobook od tego fragmentu."," You can now start the audiobook from this passage."):""))
+            .setNegativeButton(tr("Czytaj na głos","Read aloud"),(d,i)->readFrom(match.offset()))
+            .setNeutralButton("OK",null);
+        if(hasAudio)b.setPositiveButton(tr("Słuchaj audiobooka","Play audiobook"),(d,i)->syncFrom(match.offset()));
+        b.show();
+    }
+    private void readFrom(int offset){
+        if(audio!=null)audio.pause();
+        ReaderTts.stop(this);spokenOffset=-1;
+        ReaderTts.start(this,reader.syncText(),offset,audioBookKey==null?"demo":audioBookKey);
+        updateTransport();
+    }
+    /** Finds [offset] in the recording with Whisper and plays from there. */
+    private void syncFrom(int offset){sync(true,false,offset);}
+    /** Opens a book from the library; [requested] null moves the single book of older versions into it first. */
+    private void loadBook(String requested) {
         loading=true;
-        int pos=prefs.getInt("offset",0),visual=prefs.getInt("visualOffset",-1);
         io.execute(() -> {
             try {
-                String s=decode(Files.readAllBytes(file.toPath()));
-                java.util.List<BookPages.Mark> marks=BookPages.load(new File(getFilesDir(),"book.pages"),s);
-                java.util.List<BookImages.Image> images=BookImages.load(new File(getFilesDir(),"book.images"),s);
-                java.util.List<Integer> breaks=BookPages.loadBreaks(new File(getFilesDir(),"book.breaks"),s);
+                String key=requested;
+                if(key==null){
+                    String old=decode(Files.readAllBytes(new File(getFilesDir(),Library.TEXT).toPath()));
+                    key=Library.migrateLegacy(this,prefs,old,BookImages.load(new File(getFilesDir(),Library.IMAGES),old));
+                }
+                File d=Library.dir(this,key);
+                String s=decode(Files.readAllBytes(new File(d,Library.TEXT).toPath()));
+                java.util.List<BookPages.Mark> marks=BookPages.load(new File(d,Library.PAGES),s);
+                java.util.List<BookImages.Image> images=BookImages.load(new File(d,Library.IMAGES),s);
+                java.util.List<Integer> breaks=BookPages.loadBreaks(new File(d,Library.BREAKS),s);
                 if(s.isEmpty()&&images.isEmpty())throw new IOException(tr("Książka nie zawiera treści.","Book has no content."));
-                String key=bookKey(s,images);
-                runOnUiThread(() -> { if(!isDestroyed()){ showingGuide=false; reader.setBook(s,pos,marks,images,breaks,visual); setAudioBook(key); loading=false; updateProgress(); restoreSettingsIfNeeded(); } });
+                final String k=key;
+                final int pos=prefs.getInt("offset."+k,0),visual=prefs.getInt("visual."+k,-1);
+                runOnUiThread(() -> { if(!isDestroyed()){ showBook(k,s,pos,marks,images,breaks,visual); restoreSettingsIfNeeded(); } });
             } catch(Exception e) { error(e); }
         });
+    }
+    private void showBook(String key,String s,int pos,java.util.List<BookPages.Mark> marks,java.util.List<BookImages.Image> images,java.util.List<Integer> breaks,int visual){
+        searchOffset=-1;lastSearch="";showingGuide=false;
+        reader.setBook(s,pos,marks,images,breaks,visual);setAudioBook(key);
+        prefs.edit().putString("current",key).putLong("opened."+key,System.currentTimeMillis()).apply();
+        loading=false;position(reader.getAnchor());
+    }
+    private void libraryDialog(){
+        if(loading||syncStop!=null)return;
+        java.util.List<Library.Entry> books=Library.list(this,prefs);
+        if(books.isEmpty()){openBook();return;}
+        CharSequence[] items=new CharSequence[books.size()];
+        for(int i=0;i<books.size();i++){
+            Library.Entry b=books.get(i);
+            String line=(b.key().equals(audioBookKey)?"▶ ":"")+b.title()+"\n"+String.format(UiLanguage.locale(),"%.0f%%",b.progress());
+            android.text.SpannableString span=new android.text.SpannableString(line);
+            int nl=line.indexOf('\n');
+            span.setSpan(new android.text.style.RelativeSizeSpan(.8f),nl+1,line.length(),0);
+            span.setSpan(new android.text.style.ForegroundColorSpan(0xff888888),nl+1,line.length(),0);
+            items[i]=span;
+        }
+        new MaterialAlertDialogBuilder(this).setTitle(tr("Biblioteka","Library"))
+            .setItems(items,(d,i)->{String key=books.get(i).key();if(!key.equals(audioBookKey)){ReaderTts.stop(this);if(audio!=null)audio.pause();reader.setBook("",0);loadBook(key);}})
+            .setPositiveButton(tr("Dodaj z pliku","Add from file"),(d,i)->openBook())
+            .setNeutralButton(tr("Zarządzaj","Manage"),(d,i)->manageLibrary(books))
+            .setNegativeButton(tr("Zamknij","Close"),null).show();
+    }
+    private void manageLibrary(java.util.List<Library.Entry> books){
+        CharSequence[] names=new CharSequence[books.size()];
+        for(int i=0;i<books.size();i++)names[i]=books.get(i).title();
+        new MaterialAlertDialogBuilder(this).setTitle(tr("Wybierz książkę","Choose a book")).setItems(names,(d,i)->{
+            Library.Entry b=books.get(i);
+            new MaterialAlertDialogBuilder(this).setTitle(b.title()).setItems(new CharSequence[]{tr("Zmień tytuł","Rename"),tr("Usuń z biblioteki","Remove from library")},(d2,which)->{
+                if(which==0){
+                    EditText name=new androidx.appcompat.widget.AppCompatEditText(this);name.setSingleLine(true);name.setText(b.title());
+                    FrameLayout box=new FrameLayout(this);int pad=Math.round(reader.dp(20));box.setPadding(pad,pad/2,pad,0);box.addView(name);
+                    new MaterialAlertDialogBuilder(this).setTitle(tr("Tytuł","Title")).setView(box).setNegativeButton(tr("Anuluj","Cancel"),null)
+                        .setPositiveButton("OK",(d3,w)->{String t=name.getText().toString().trim();if(!t.isEmpty())try{Library.rename(this,b.key(),t);}catch(IOException e){Toast.makeText(this,e.getMessage(),Toast.LENGTH_LONG).show();}}).show();
+                }else new MaterialAlertDialogBuilder(this).setTitle(tr("Usunąć książkę?","Remove book?"))
+                    .setMessage(tr("Tekst zostanie usunięty z aplikacji. Pliki audiobooka i model Whisper zostają.","The text is removed from the app. Audiobook files and the Whisper model stay."))
+                    .setNegativeButton(tr("Anuluj","Cancel"),null).setPositiveButton(tr("Usuń","Remove"),(d3,w)->{
+                        boolean open=b.key().equals(audioBookKey);
+                        if(open){ReaderTts.stop(this);if(audio!=null)audio.pause();}
+                        Library.delete(this,prefs,b.key());
+                        if(open){prefs.edit().remove("current").apply();showingGuide=true;controlsVisible=true;reader.setBook(UserGuide.load(this),0);setAudioBook("guide");applyScreenMode();updateProgress();}
+                    }).show();
+            }).show();
+        }).setNegativeButton(tr("Wróć","Back"),(d,i)->libraryDialog()).show();
     }
     private static String decode(byte[] bytes) throws Exception {
         String s=StandardCharsets.UTF_8.newDecoder().onMalformedInput(CodingErrorAction.REPORT)
@@ -722,15 +891,14 @@ public final class MainActivity extends AppCompatActivity implements ReaderView.
             }
             return;
         }
+        if(request==PHOTO){if(result==RESULT_OK&&photoFile!=null&&photoFile.length()>0)recognizePage(androidx.core.content.FileProvider.getUriForFile(this,getPackageName()+".photos",photoFile));return;}
+        if(request==PHOTO_PICK){if(result==RESULT_OK&&data!=null&&data.getData()!=null)recognizePage(data.getData());return;}
         if(request!=OPEN || result!=RESULT_OK || data==null || data.getData()==null) return;
         Uri uri=data.getData(); loading=true;
         String name=displayName(uri);
         if(name.isEmpty() && "text/plain".equals(getContentResolver().getType(uri))) name="book.txt";
         final String filename=name;
-        final String previousKey=audioBookKey;
-        final int previousPosition=reader.getAnchor();
         io.execute(() -> {
-            File tmp=new File(getFilesDir(),"book.tmp");
             File source=new File(getCacheDir(),"import.tmp");
             try(InputStream in=getContentResolver().openInputStream(uri);
                 OutputStream out=new FileOutputStream(source)) {
@@ -744,24 +912,15 @@ public final class MainActivity extends AppCompatActivity implements ReaderView.
                 out.flush();
                 BookPages.Book book=BookImporter.readBook(source,filename);
                 String s=book.text();
-                String key=bookKey(s,book.images());
-                int resume=key.equals(previousKey)?previousPosition:0;
-                File pageTmp=new File(getFilesDir(),"book.pages.tmp");
-                BookPages.save(pageTmp,book);
-                File imageTmp=new File(getFilesDir(),"book.images.tmp");
-                BookImages.save(imageTmp,s,book.images());
-                File breakTmp=new File(getFilesDir(),"book.breaks.tmp");
-                BookPages.saveBreaks(breakTmp,s,book.breaks());
-                Files.write(tmp.toPath(),s.getBytes(StandardCharsets.UTF_8));
-                Files.move(tmp.toPath(),new File(getFilesDir(),"book.txt").toPath(),
-                    java.nio.file.StandardCopyOption.REPLACE_EXISTING);
-                Files.move(pageTmp.toPath(),new File(getFilesDir(),"book.pages").toPath(),java.nio.file.StandardCopyOption.REPLACE_EXISTING);
-                Files.move(imageTmp.toPath(),new File(getFilesDir(),"book.images").toPath(),java.nio.file.StandardCopyOption.REPLACE_EXISTING);
-                Files.move(breakTmp.toPath(),new File(getFilesDir(),"book.breaks").toPath(),java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+                String key=Library.key(s,book.images());
+                String title=Library.titleFromFile(filename);
+                if(Library.exists(this,key)){String old=Library.title(this,key);if(!old.isEmpty())title=old;}
+                Library.save(this,key,title,book);
+                int resume=prefs.getInt("offset."+key,0);
                 runOnUiThread(() -> { if(!isDestroyed()) {
-                    searchOffset=-1; lastSearch=""; showingGuide=false;reader.setBook(s,resume,book.marks(),book.images(),book.breaks(),-1); setAudioBook(key); position(reader.getAnchor()); loading=false; controlsVisible=false; applyScreenMode();
+                    showBook(key,s,resume,book.marks(),book.images(),book.breaks(),-1); controlsVisible=false; applyScreenMode();
                 }});
-            } catch(Exception e) { tmp.delete(); error(e); }
+            } catch(Exception e) { error(e); }
             finally { source.delete(); }
         });
     }

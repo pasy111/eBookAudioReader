@@ -12,13 +12,16 @@ Fork aplikacji [malcerz/eBookAudioReader](https://github.com/malcerz/eBookAudioR
 - Czytanie na głos (TTS) polskim lektorem Reverb (INT8, procesor). Myślniki dialogowe są czytane jako pauzy.
 - Lokalny odtwarzacz audiobooków z zapamiętaniem folderu, pliku, pozycji i prędkości (1–2×), także w tle.
 - Dwukierunkowa synchronizacja e-book ↔ audiobook lokalnym modelem Whisper.
+- Biblioteka wielu książek: każda pamięta swoją pozycję, audiobook i synchronizację.
+- Zdjęcie strony z innego czytnika (np. PocketBooka) przenosi do tego samego miejsca w aplikacji i w audiobooku.
+- Przytrzymanie słowa: czytanie na głos lub audiobook od tego miejsca.
 - Polski i angielski interfejs. Model mowy jest skonfigurowany do języka polskiego.
 
 ## 1. Instalacja i pierwsze uruchomienie
 
 Pobierz plik APK z najnowszego Release tego repozytorium i zainstaluj go. Android może poprosić o zezwolenie na instalację z danego źródła. Aplikacja ma ten sam identyfikator co oryginał; jeśli oryginał jest zainstalowany z innym podpisem, najpierw go odinstaluj.
 
-Jeżeli nie otwarto jeszcze książki, czytnik wyświetla tę instrukcję. Wybierz ikonę folderu na pasku. Jeżeli pasek jest ukryty, dotknij środka ekranu. Wskaż lokalny plik książki. Aplikacja zapamięta ostatnią książkę i pozycję.
+Jeżeli nie otwarto jeszcze książki, czytnik wyświetla tę instrukcję. Wybierz ikonę folderu (Biblioteka) na pasku i Dodaj z pliku. Jeżeli pasek jest ukryty, dotknij środka ekranu. Aplikacja otwiera ostatnio czytaną książkę.
 
 ## 2. Czytanie i gesty
 
@@ -27,6 +30,8 @@ Jeżeli nie otwarto jeszcze książki, czytnik wyświetla tę instrukcję. Wybie
 - Środek ekranu: pokaż lub ukryj pasek i paski systemowe.
 - Szczypanie dwoma palcami: zmniejsz lub zwiększ czcionkę. Zmiana rozstawu o szerokość ekranu odpowiada zmianie rozmiaru o 25%.
 - Numer strony (po lewej) lub procent (po prawej): skok do strony lub pozycji procentowej.
+- Przytrzymanie słowa: menu z opcjami Czytaj na głos od tego miejsca (TTS) i Słuchaj audiobooka od tego miejsca.
+- Ikona aparatu: znajdź miejsce ze zdjęcia strony innego czytnika.
 - Lupka: wyszukiwanie tekstu. Ikona palety: zmiana profilu (długie przytrzymanie otwiera ustawienia).
 - Koło zębate: ustawienia (zakładki Czytanie, Głos i Audiobook). Ikona słuchawek otwiera od razu zakładkę Audiobook.
 
@@ -34,7 +39,15 @@ W obrębie jednego wiersza słowo może zostać rozdzielone wycięciem aparatu b
 
 W zakładce Czytanie wybierz profil, motyw (kolor tła), jasność tekstu, krój i rozmiar czcionki, odstęp wierszy, marginesy i wyrównanie. Podgląd na górze pokazuje efekt od razu, a zmiany zapisują się automatycznie w wybranym profilu. Rzadziej używane opcje (nazwa profilu, odstępy akapitów, słów i liter, marginesy górny i dolny, wycięcie aparatu) są pod „Więcej opcji”.
 
-## 3. Strony jak w PocketBooku
+## 3. Biblioteka
+
+Ikona folderu otwiera listę książek z postępem czytania; ▶ oznacza otwartą książkę. Wybierz książkę, aby ją otworzyć: wraca pozycja czytania, folder audiobooka, plik, pozycja nagrania, prędkość i kalibracja synchronizacji. Dodaj z pliku importuje nową książkę (ponowny import tej samej książki zachowuje jej stan). Zarządzaj pozwala zmienić tytuł lub usunąć książkę z biblioteki; pliki audiobooka i model Whisper zostają. Przytrzymanie ikony folderu od razu otwiera wybór pliku.
+
+## 4. Zdjęcie strony z innego czytnika
+
+Ikona aparatu pozwala zrobić zdjęcie strony tej samej książki na innym czytniku (np. PocketBooku) albo wybrać je z galerii. Aplikacja rozpoznaje tekst na telefonie (bez internetu), odnajduje ten fragment w otwartej książce i przechodzi do niego. Potem możesz od razu włączyć audiobook od tego fragmentu (przez Whisper) albo czytanie na głos. Najlepiej działa ostre zdjęcie całej strony bez odblasków.
+
+## 5. Strony jak w PocketBooku
 
 Numer strony na pasku (np. 57/412) jest liczony tak jak w czytniku PocketBook, niezależnie od czcionki w telefonie: każdy rozdział EPUB (oraz podział strony w MOBI) zaczyna nową stronę, ilustracja zajmuje osobną stronę, a tekst wypełnia strony wiersz po wierszu.
 
@@ -42,7 +55,7 @@ Aby numery zgadzały się z Twoim PocketBookiem, dotknij numeru strony i wybierz
 
 Numery są przybliżeniem układu PocketBooka i mogą różnić się o stronę. Książki zaimportowane przed tą wersją otwórz ponownie z pliku, aby rozdziały zaczynały się od nowej strony.
 
-## 4. Czytanie na głos (TTS)
+## 6. Czytanie na głos (TTS)
 
 W zakładce Głos pobierz polskiego lektora Reverb (działa offline na procesorze) i ustaw tempo czytania. Przycisk Odsłuchaj próbkę pozwala sprawdzić głos. Jeśli masz już pliki modelu, wybierz „Mam już pliki modelu – wskaż je”.
 
@@ -50,13 +63,13 @@ Przycisk książki z symbolem Play tuż za numerem strony rozpoczyna czytanie od
 
 Myślniki dialogowe („— Chodź tu — powiedział.”) nie są odczytywane; lektor robi w ich miejscu krótką pauzę. Wyrazy z łącznikiem (biało-czerwony) i liczby ujemne pozostają bez zmian. Wagi Reverb są przeznaczone do użytku niekomercyjnego (CC BY-NC 4.0).
 
-## 5. Audiobook i synchronizacja
+## 7. Audiobook i synchronizacja
 
 W zakładce Audiobook wybierz folder z plikami audio tej książki. Aplikacja zapamiętuje folder, plik, pozycję i prędkość osobno dla każdej książki. Odtwarzacz ma przewijanie o 30 sekund, wybór pliku lub rozdziału oraz prędkość 1–2×. Odtwarzanie działa w tle. Gdy nagranie ma okładkę, dotknij jej, aby wyświetlać ją podczas słuchania; dotknięcie okładki na ekranie wraca do tekstu.
 
 Synchronizacja wymaga modelu Whisper. W zakładce Audiobook wybierz Pobierz model Whisper (whisper.cpp small q8_0, ok. 264 MB); po pobraniu model zostanie wybrany automatycznie. Możesz też wskazać własny plik .bin. Słuchaj od miejsca w książce znajduje w nagraniu bieżący fragment e-booka. Czytaj od miejsca w nagraniu rozpoznaje ostatnie 12 sekund usłyszanego dźwięku i przenosi tekst do tego miejsca; przy niejednoznacznym dopasowaniu próbuje dłuższych fragmentów. Kalibracja (⅓ i ⅔ książki) poprawia trafność szukania w nagraniu.
 
-## 6. Język i pomoc
+## 8. Język i pomoc
 
 W ustawieniach przełącz język przyciskiem PL/EN w prawym górnym rogu. Instrukcję można ponownie otworzyć ikoną książki w ustawieniach lub menu pod długim przytrzymaniem numeru strony/procentu. Nie usuwa to otwartej książki.
 
