@@ -19,7 +19,7 @@ A fork of [malcerz/eBookAudioReader](https://github.com/malcerz/eBookAudioReader
 
 Download the APK from the latest Release of this repository and install it. Android may ask permission to install from that source. The app uses the same package name as the original; if the original is installed with a different signature, uninstall it first.
 
-If no book has been opened, the reader displays this guide. Select the folder icon (Library) on the toolbar and Add from file. If the toolbar is hidden, tap the center of the screen. The app opens the book you read last.
+If no book has been opened, the reader displays this guide. Select the folder icon (Library) on the toolbar and Add book. If the toolbar is hidden, tap the center of the screen. The app opens the book you read last.
 
 ## 2. Reading and gestures
 
@@ -39,7 +39,7 @@ In the Reading tab, choose a profile, theme (background color), text brightness,
 
 ## 3. Library
 
-The folder icon opens the list of books with reading progress; ▶ marks the open book. Choose a book to open it: its reading position, audiobook folder, track, audio position, speed and synchronization calibration come back. Add from file imports a new book (importing the same book again keeps its state). Manage lets you rename a book or remove it from the library; audiobook files and the Whisper model stay. Long-pressing the folder icon opens the file picker directly.
+The folder icon opens the library: book cards with a cover (the first illustration, or a coloured cover with initials), progress, last read date and an audiobook badge. The book you are reading now is at the top; with more books a title search appears. Tap a card to open the book: its reading position, audiobook folder, track, audio position, speed and synchronization calibration come back. Add book imports a new book (importing the same book again keeps its state). The ⋮ menu on a card lets you rename a book or remove it from the library; audiobook files and the Whisper model stay. Long-pressing the folder icon opens the file picker directly.
 
 ## 4. Sync with the e-reader (PocketBook)
 

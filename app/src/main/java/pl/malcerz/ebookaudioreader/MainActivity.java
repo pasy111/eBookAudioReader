@@ -28,7 +28,7 @@ import java.util.Locale;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ExecutorService;
 
-public final class MainActivity extends AppCompatActivity implements ReaderView.Listener, SettingsCallbacks {
+public final class MainActivity extends AppCompatActivity implements ReaderView.Listener, SettingsCallbacks, LibraryCallbacks {
     private static final int OPEN=42, AUDIO_FOLDER=43, LIMIT=BookImporter.MAX_FILE, PHOTO=44, PHOTO_PICK=45;
     private final ExecutorService io=Executors.newSingleThreadExecutor();
     private SharedPreferences prefs;
@@ -181,14 +181,14 @@ public final class MainActivity extends AppCompatActivity implements ReaderView.
         boolean playing=audio!=null&&audio.playing();
         if(!playing)coverSuppressed=false;
         android.graphics.Bitmap art=playing?audio.cover():null;
-        boolean show=playing&&art!=null&&!coverSuppressed&&settingsPanel==null;
+        boolean show=playing&&art!=null&&!coverSuppressed&&settingsPanel==null&&libraryPanel==null;
         boolean changed=coverVisible!=show;
         if(show&&changed)controlsVisible=true;
         coverVisible=show;
         if(shownCover!=art){shownCover=art;coverImage.setImageBitmap(art);}
         if(show){coverPanel.setBackgroundColor(barColor);coverTitle.setTextColor(barInk);coverTitle.setText(audio.currentTitle());}
         coverPanel.setVisibility(show?View.VISIBLE:View.GONE);
-        reader.setVisibility(!show&&settingsPanel==null?View.VISIBLE:View.GONE);
+        reader.setVisibility(!show&&settingsPanel==null&&libraryPanel==null?View.VISIBLE:View.GONE);
         return changed;
     }
     private void updateTransport(){
@@ -336,6 +336,7 @@ public final class MainActivity extends AppCompatActivity implements ReaderView.
     private void restoreSettingsIfNeeded(){if(restoreSettings>=0){int tab=restoreSettings;restoreSettings=-1;root.post(()->{if(!isDestroyed())openSettings(tab);});}}
     private void openSettings(int tab){
         if(loading||syncStop!=null)return;
+        closeLibrary();
         if(settingsPanel!=null)closeSettings();
         controlsVisible=true;settingsTab=tab;
         settingsPanel=SettingsScreenHost.create(this,this,tab);
@@ -586,9 +587,9 @@ public final class MainActivity extends AppCompatActivity implements ReaderView.
         if(root==null) return;
         applyReaderChrome();
         updateCoverUi();
-        if(settingsPanel!=null){barColor=MaterialColors.getColor(this,com.google.android.material.R.attr.colorSurface,0xffeeeeee);root.setBackgroundColor(barColor);}
+        if(settingsPanel!=null||libraryPanel!=null){barColor=MaterialColors.getColor(this,com.google.android.material.R.attr.colorSurface,0xffeeeeee);root.setBackgroundColor(barColor);}
         boolean lightBars=androidx.core.graphics.ColorUtils.calculateLuminance(barColor)>.45;
-        toolbar.setVisibility(controlsVisible&&settingsPanel==null?View.VISIBLE:View.GONE);
+        toolbar.setVisibility(controlsVisible&&settingsPanel==null&&libraryPanel==null?View.VISIBLE:View.GONE);
         updateProgress();
         if(Build.VERSION.SDK_INT>=30) {
             WindowInsetsController c=getWindow().getInsetsController();
@@ -630,6 +631,7 @@ public final class MainActivity extends AppCompatActivity implements ReaderView.
     @Override protected void onPause(){ttsUi.removeCallbacks(ttsTick);super.onPause();}
     @Override public void onBackPressed() {
         if(settingsPanel!=null){closeSettings();return;}
+        if(libraryPanel!=null){closeLibrary();return;}
         if(controlsVisible) { controlsVisible=false; applyScreenMode(); }
         else super.onBackPressed();
     }
@@ -862,48 +864,38 @@ public final class MainActivity extends AppCompatActivity implements ReaderView.
         prefs.edit().putString("current",key).putLong("opened."+key,System.currentTimeMillis()).apply();
         loading=false;position(reader.getAnchor());
     }
+    private View libraryPanel;
     private void libraryDialog(){
         if(loading||syncStop!=null)return;
-        java.util.List<Library.Entry> books=Library.list(this,prefs);
-        if(books.isEmpty()){openBook();return;}
-        CharSequence[] items=new CharSequence[books.size()];
-        for(int i=0;i<books.size();i++){
-            Library.Entry b=books.get(i);
-            String line=(b.key().equals(audioBookKey)?"▶ ":"")+b.title()+"\n"+String.format(UiLanguage.locale(),"%.0f%%",b.progress());
-            android.text.SpannableString span=new android.text.SpannableString(line);
-            int nl=line.indexOf('\n');
-            span.setSpan(new android.text.style.RelativeSizeSpan(.8f),nl+1,line.length(),0);
-            span.setSpan(new android.text.style.ForegroundColorSpan(0xff888888),nl+1,line.length(),0);
-            items[i]=span;
-        }
-        new MaterialAlertDialogBuilder(this).setTitle(tr("Biblioteka","Library"))
-            .setItems(items,(d,i)->{String key=books.get(i).key();if(!key.equals(audioBookKey)){ReaderTts.stop(this);if(audio!=null)audio.pause();reader.setBook("",0);loadBook(key);}})
-            .setPositiveButton(tr("Dodaj z pliku","Add from file"),(d,i)->openBook())
-            .setNeutralButton(tr("Zarządzaj","Manage"),(d,i)->manageLibrary(books))
-            .setNegativeButton(tr("Zamknij","Close"),null).show();
+        if(settingsPanel!=null)closeSettings();
+        if(libraryPanel!=null)return;
+        controlsVisible=true;
+        libraryPanel=LibraryScreenHost.create(this,this);
+        root.addView(libraryPanel,new LinearLayout.LayoutParams(-1,0,1));
+        reader.setVisibility(View.GONE);coverPanel.setVisibility(View.GONE);toolbar.setVisibility(View.GONE);
+        applyScreenMode();
     }
-    private void manageLibrary(java.util.List<Library.Entry> books){
-        CharSequence[] names=new CharSequence[books.size()];
-        for(int i=0;i<books.size();i++)names[i]=books.get(i).title();
-        new MaterialAlertDialogBuilder(this).setTitle(tr("Wybierz książkę","Choose a book")).setItems(names,(d,i)->{
-            Library.Entry b=books.get(i);
-            new MaterialAlertDialogBuilder(this).setTitle(b.title()).setItems(new CharSequence[]{tr("Zmień tytuł","Rename"),tr("Usuń z biblioteki","Remove from library")},(d2,which)->{
-                if(which==0){
-                    EditText name=new androidx.appcompat.widget.AppCompatEditText(this);name.setSingleLine(true);name.setText(b.title());
-                    FrameLayout box=new FrameLayout(this);int pad=Math.round(reader.dp(20));box.setPadding(pad,pad/2,pad,0);box.addView(name);
-                    new MaterialAlertDialogBuilder(this).setTitle(tr("Tytuł","Title")).setView(box).setNegativeButton(tr("Anuluj","Cancel"),null)
-                        .setPositiveButton("OK",(d3,w)->{String t=name.getText().toString().trim();if(!t.isEmpty())try{Library.rename(this,b.key(),t);}catch(IOException e){Toast.makeText(this,e.getMessage(),Toast.LENGTH_LONG).show();}}).show();
-                }else new MaterialAlertDialogBuilder(this).setTitle(tr("Usunąć książkę?","Remove book?"))
-                    .setMessage(tr("Tekst zostanie usunięty z aplikacji. Pliki audiobooka i model Whisper zostają.","The text is removed from the app. Audiobook files and the Whisper model stay."))
-                    .setNegativeButton(tr("Anuluj","Cancel"),null).setPositiveButton(tr("Usuń","Remove"),(d3,w)->{
-                        boolean open=b.key().equals(audioBookKey);
-                        if(open){ReaderTts.stop(this);if(audio!=null)audio.pause();}
-                        Library.delete(this,prefs,b.key());
-                        if(open){prefs.edit().remove("current").apply();showingGuide=true;controlsVisible=true;reader.setBook(UserGuide.load(this),0);setAudioBook("guide");applyScreenMode();updateProgress();}
-                    }).show();
-            }).show();
-        }).setNegativeButton(tr("Wróć","Back"),(d,i)->libraryDialog()).show();
+    @Override public void closeLibrary(){
+        if(libraryPanel==null)return;
+        root.removeView(libraryPanel);libraryPanel=null;
+        reader.setVisibility(View.VISIBLE);applyScreenMode();
     }
+    @Override public void openFromLibrary(String key){
+        closeLibrary();
+        if(key.equals(audioBookKey)&&!showingGuide)return;
+        ReaderTts.stop(this);if(audio!=null)audio.pause();reader.setBook("",0);loadBook(key);
+    }
+    @Override public void addBook(){closeLibrary();openBook();}
+    @Override public void renameBook(String key,String title){
+        try{Library.rename(this,key,title);}catch(IOException e){Toast.makeText(this,e.getMessage(),Toast.LENGTH_LONG).show();}
+    }
+    @Override public void removeBook(String key){
+        boolean open=key.equals(audioBookKey);
+        if(open){ReaderTts.stop(this);if(audio!=null)audio.pause();}
+        Library.delete(this,prefs,key);
+        if(open){prefs.edit().remove("current").apply();showingGuide=true;reader.setBook(UserGuide.load(this),0);setAudioBook("guide");updateProgress();}
+    }
+    @Override public String currentBook(){return showingGuide?null:audioBookKey;}
     private static String decode(byte[] bytes) throws Exception {
         String s=StandardCharsets.UTF_8.newDecoder().onMalformedInput(CodingErrorAction.REPORT)
                 .onUnmappableCharacter(CodingErrorAction.REPORT).decode(ByteBuffer.wrap(bytes)).toString();

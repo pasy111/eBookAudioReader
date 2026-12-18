@@ -68,6 +68,43 @@ final class Library {
         }catch(IOException|RuntimeException e){deleteTree(staging);throw e;}
     }
 
+    /**
+     * Small cover for the library list: the first illustration of the book, cached as cover.png.
+     * Returns null when the book has no pictures. Slow the first time; call off the UI thread.
+     */
+    static android.graphics.Bitmap cover(Context c,String key){
+        File d=dir(c,key),png=new File(d,"cover.png"),none=new File(d,"cover.none");
+        if(png.isFile())return android.graphics.BitmapFactory.decodeFile(png.getPath());
+        if(none.isFile())return null;
+        try{
+            String text=new String(Files.readAllBytes(new File(d,TEXT).toPath()),StandardCharsets.UTF_8);
+            if(text.startsWith("\ufeff"))text=text.substring(1);
+            text=text.replace("\r\n","\n").replace('\r','\n');
+            List<BookImages.Image> images=BookImages.load(new File(d,IMAGES),text);
+            android.graphics.Bitmap thumb=null;
+            for(BookImages.Image image:images){
+                android.graphics.BitmapFactory.Options o=new android.graphics.BitmapFactory.Options();o.inJustDecodeBounds=true;
+                android.graphics.BitmapFactory.decodeByteArray(image.bytes(),0,image.bytes().length,o);
+                if(o.outWidth<80||o.outHeight<80)continue;
+                int sample=1;while(o.outHeight/sample>480)sample*=2;
+                o=new android.graphics.BitmapFactory.Options();o.inSampleSize=sample;
+                android.graphics.Bitmap full=android.graphics.BitmapFactory.decodeByteArray(image.bytes(),0,image.bytes().length,o);
+                if(full==null)continue;
+                int h=240,w=Math.max(1,Math.round(full.getWidth()*h/(float)full.getHeight()));
+                thumb=android.graphics.Bitmap.createScaledBitmap(full,w,h,true);
+                break;
+            }
+            if(thumb==null){none.createNewFile();return null;}
+            try(java.io.FileOutputStream out=new java.io.FileOutputStream(png)){thumb.compress(android.graphics.Bitmap.CompressFormat.PNG,100,out);}
+            return thumb;
+        }catch(Exception|OutOfMemoryError e){return null;}
+    }
+
+    /** True when an audiobook folder was chosen for the book. */
+    static boolean hasAudiobook(Context c,String key){
+        return !c.getSharedPreferences("audio",Context.MODE_PRIVATE).getString(key+".folder","").isEmpty();
+    }
+
     static void rename(Context c,String key,String title)throws IOException{
         Files.write(new File(dir(c,key),TITLE).toPath(),title.trim().getBytes(StandardCharsets.UTF_8));
     }

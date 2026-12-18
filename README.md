@@ -21,7 +21,7 @@ Fork aplikacji [malcerz/eBookAudioReader](https://github.com/malcerz/eBookAudioR
 
 Pobierz plik APK z najnowszego Release tego repozytorium i zainstaluj go. Android może poprosić o zezwolenie na instalację z danego źródła. Aplikacja ma ten sam identyfikator co oryginał; jeśli oryginał jest zainstalowany z innym podpisem, najpierw go odinstaluj.
 
-Jeżeli nie otwarto jeszcze książki, czytnik wyświetla tę instrukcję. Wybierz ikonę folderu (Biblioteka) na pasku i Dodaj z pliku. Jeżeli pasek jest ukryty, dotknij środka ekranu. Aplikacja otwiera ostatnio czytaną książkę.
+Jeżeli nie otwarto jeszcze książki, czytnik wyświetla tę instrukcję. Wybierz ikonę folderu (Biblioteka) na pasku i Dodaj książkę. Jeżeli pasek jest ukryty, dotknij środka ekranu. Aplikacja otwiera ostatnio czytaną książkę.
 
 ## 2. Czytanie i gesty
 
@@ -41,7 +41,7 @@ W zakładce Czytanie wybierz profil, motyw (kolor tła), jasność tekstu, krój
 
 ## 3. Biblioteka
 
-Ikona folderu otwiera listę książek z postępem czytania; ▶ oznacza otwartą książkę. Wybierz książkę, aby ją otworzyć: wraca pozycja czytania, folder audiobooka, plik, pozycja nagrania, prędkość i kalibracja synchronizacji. Dodaj z pliku importuje nową książkę (ponowny import tej samej książki zachowuje jej stan). Zarządzaj pozwala zmienić tytuł lub usunąć książkę z biblioteki; pliki audiobooka i model Whisper zostają. Przytrzymanie ikony folderu od razu otwiera wybór pliku.
+Ikona folderu otwiera bibliotekę: karty książek z okładką (pierwsza ilustracja albo kolorowa okładka z inicjałami), postępem, datą ostatniego czytania i oznaczeniem audiobooka. Na górze jest książka, którą czytasz teraz; przy większej liczbie książek pojawia się wyszukiwarka tytułów. Dotknij karty, aby otworzyć książkę: wraca pozycja czytania, folder audiobooka, plik, pozycja nagrania, prędkość i kalibracja synchronizacji. Dodaj książkę importuje nową książkę (ponowny import tej samej książki zachowuje jej stan). Menu ⋮ na karcie pozwala zmienić tytuł lub usunąć książkę z biblioteki; pliki audiobooka i model Whisper zostają. Przytrzymanie ikony folderu od razu otwiera wybór pliku.
 
 ## 4. Synchronizacja z czytnikiem (PocketBook)
 
