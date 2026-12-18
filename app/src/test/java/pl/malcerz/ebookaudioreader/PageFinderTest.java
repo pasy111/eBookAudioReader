@@ -56,4 +56,35 @@ public class PageFinderTest {
         PageFinder.Phrase q=PageFinder.uniquePhrase(text,text.indexOf("kot, ten"));
         assertEquals("ten sam",q.text());
     }
+    @Test public void paperPageNumberFromHeaderOrFooter(){
+        assertEquals(186,PageFinder.paperPage("ROZDZIAŁ 7\nCzego chce Taco\nTekst strony 1984 roku.\n— 186 —"));
+        assertEquals(42,PageFinder.paperPage("42\nTekst na stronie.\nDalszy tekst."));
+        assertEquals(0,PageFinder.paperPage("Tekst bez numeru.\nW roku\n1984\nbyło inaczej.\nKoniec."));
+        assertEquals(0,PageFinder.paperPage("tekst\n203 / 455"));
+    }
+
+    @Test public void detectsSpreadGutter(){
+        // Two columns of lines: 100–480 and 520–900 on a 1000 px wide photo.
+        int[] l=new int[20],r=new int[20];
+        for(int i=0;i<10;i++){l[i]=100;r[i]=470+i;l[10+i]=530;r[10+i]=900;}
+        int g=PageFinder.gutter(1000,l,r);
+        assertTrue("gutter "+g,g>480&&g<530);
+        // One page: lines span the middle.
+        int[] l2=new int[10],r2=new int[10];
+        for(int i=0;i<10;i++){l2[i]=120;r2[i]=880;}
+        assertEquals(-1,PageFinder.gutter(1000,l2,r2));
+    }
+
+    @Test public void estimatesPaperPage(){
+        assertEquals(-1,PageFinder.estimatePage(new int[0],new int[0],500,1800));
+        // Pages 186 and 187 start 2000 characters apart.
+        int[] o={100000,102000},p={186,187};
+        assertEquals(186,PageFinder.estimatePage(o,p,101500,1800));
+        assertEquals(190,PageFinder.estimatePage(o,p,108500,1800));
+        assertEquals(181,PageFinder.estimatePage(new int[]{100000},new int[]{186},91000,1800));
+    }
+
+    @Test public void openingWordsOfPlace(){
+        assertEquals("Nazajutrz, kiedy szykowaliśmy…",PageFinder.openingWords("x. Nazajutrz, kiedy szykowaliśmy się do patrolu",3,3));
+    }
 }

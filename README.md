@@ -13,7 +13,7 @@ Fork aplikacji [malcerz/eBookAudioReader](https://github.com/malcerz/eBookAudioR
 - Lokalny odtwarzacz audiobooków z zapamiętaniem folderu, pliku, pozycji i prędkości (1–2×), także w tle.
 - Dwukierunkowa synchronizacja e-book ↔ audiobook lokalnym modelem Whisper.
 - Biblioteka wielu książek: każda pamięta swoją pozycję, audiobook i synchronizację.
-- Zdjęcie strony z innego czytnika (np. PocketBooka) przenosi do tego samego miejsca w aplikacji i w audiobooku.
+- Zdjęcie strony z innego czytnika (np. PocketBooka) albo z książki papierowej przenosi do tego samego miejsca w aplikacji i w audiobooku; działa też w drugą stronę.
 - Przytrzymanie słowa: czytanie na głos lub audiobook od tego miejsca.
 - Polski i angielski interfejs. Model mowy jest skonfigurowany do języka polskiego.
 
@@ -43,9 +43,13 @@ W zakładce Czytanie wybierz profil, motyw (kolor tła), jasność tekstu, krój
 
 Ikona folderu otwiera bibliotekę: karty książek z okładką (pierwsza ilustracja albo kolorowa okładka z inicjałami), postępem, datą ostatniego czytania i oznaczeniem audiobooka. Na górze jest książka, którą czytasz teraz; przy większej liczbie książek pojawia się wyszukiwarka tytułów. Dotknij karty, aby otworzyć książkę: wraca pozycja czytania, folder audiobooka, plik, pozycja nagrania, prędkość i kalibracja synchronizacji. Dodaj książkę importuje nową książkę (ponowny import tej samej książki zachowuje jej stan). Menu ⋮ na karcie pozwala zmienić tytuł lub usunąć książkę z biblioteki; pliki audiobooka i model Whisper zostają. Przytrzymanie ikony folderu od razu otwiera wybór pliku.
 
-## 4. Synchronizacja z czytnikiem (PocketBook)
+## 4. Synchronizacja z czytnikiem (PocketBook) i książką papierową
 
 **Czytnik → aplikacja.** Ikona aparatu pozwala zrobić zdjęcie (przytrzymanie od razu otwiera aparat) strony tej samej książki na innym czytniku (np. PocketBooku) albo wybrać je z galerii. Aplikacja rozpoznaje tekst na telefonie (bez internetu), odnajduje ten fragment w otwartej książce i przechodzi do niego. Potem możesz od razu włączyć audiobook od tego fragmentu (przez Whisper) albo czytanie na głos. Najlepiej działa ostre zdjęcie całej strony bez odblasków. Jeśli na zdjęciu widać numer strony PocketBooka (np. 203 / 455), aplikacja dopasowuje do niego swoją numerację; po 1–3 zdjęciach numery stron się zgadzają.
+
+**Książka papierowa → aplikacja.** Tak samo zrób zdjęcie strony albo całej rozkładówki książki papierowej. Przy rozkładówce aplikacja rozpoznaje obie strony osobno i pyta, od której kontynuować. Numery stron wydrukowane w nagłówku lub stopce są zapamiętywane dla tej książki.
+
+**Aplikacja → książka papierowa.** Ikona aparatu → Aplikacja → książka papierowa pokazuje numer strony w wydaniu papierowym (wyliczony ze zdjęć; po jednym zdjęciu przybliżony, po rozkładówce lub dwóch zdjęciach z różnych miejsc dokładny) oraz pierwsze słowa akapitu, od którego trzeba czytać.
 
 **Aplikacja → czytnik.** Ikona aparatu → Aplikacja → czytnik pokazuje krótką frazę z bieżącego miejsca, która występuje w książce tylko raz (wpisz ją w wyszukiwarkę PocketBooka), numer strony PocketBooka i procent. Przycisk Kopiuj frazę kopiuje ją do schowka.
 

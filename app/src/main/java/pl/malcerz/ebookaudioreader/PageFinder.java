@@ -10,7 +10,73 @@ final class PageFinder {
 
     /** PocketBook footer: "203 / 455"; chapter hints like "3 str. do końca rozdziału" are noise. */
     private static final Pattern PAGE=Pattern.compile("^\\s*(\\d{1,5})\\s*[/|]\\s*(\\d{1,5})\\s*$");
-    private static final Pattern FOOTER=Pattern.compile("(?i)(do\\s+ko[nń]ca\\s+rozdzia|to\\s+end\\s+of\\s+chapter|^\\s*\\d{1,5}\\s*[/|]\\s*\\d{1,5}\\s*$|^\\s*\\d{1,3}\\s*%\\s*$)");
+    private static final Pattern FOOTER=Pattern.compile("(?i)(do\\s+ko[nń]ca\\s+rozdzia|to\\s+end\\s+of\\s+chapter|^\\s*\\d{1,5}\\s*[/|]\\s*\\d{1,5}\\s*$|^\\s*\\d{1,3}\\s*%\\s*$|^\\W{0,3}\\d{1,4}\\W{0,3}$)");
+    /** A printed page number on its own line: "186", "— 186 —", "[186]". */
+    private static final Pattern PAPER_PAGE=Pattern.compile("^\\W{0,3}(\\d{1,4})\\W{0,3}$");
+
+    /** Page number printed in the header or footer of a paper book page, or 0. */
+    static int paperPage(String ocr){
+        String[] lines=ocr.split("\\n");
+        // Header or footer: look at the first and last two lines only, not at numbers inside the text.
+        for(int pass=0;pass<2;pass++)for(int k=0;k<Math.min(2,lines.length);k++){
+            String line=lines[pass==0?lines.length-1-k:k].trim();
+            if(PAGE.matcher(line).matches())continue;
+            java.util.regex.Matcher m=PAPER_PAGE.matcher(line);
+            if(m.matches()){int n=Integer.parseInt(m.group(1));if(n>0)return n;}
+        }
+        return 0;
+    }
+
+    /**
+     * Gap between the two pages of a photographed spread: x of an empty vertical strip in the middle
+     * 30–70 % of the photo that text lines on both sides do not cross, or -1 for a single page.
+     */
+    static int gutter(int width,int[] lefts,int[] rights){
+        if(width<=0||lefts.length<6)return -1;
+        int bins=100;int[] cover=new int[bins];
+        for(int i=0;i<lefts.length;i++){
+            int a=Math.max(0,lefts[i]*bins/width),b=Math.min(bins-1,rights[i]*bins/width);
+            for(int x=a;x<=b;x++)cover[x]++;
+        }
+        int best=-1;
+        for(int x=30;x<=70;x++)if(best<0||cover[x]<cover[best])best=x;
+        int gap=best*width/bins+width/(2*bins);
+        int left=0,right=0;
+        for(int i=0;i<lefts.length;i++){if(rights[i]<=gap)left++;else if(lefts[i]>=gap)right++;}
+        // A real spread: (almost) no line crosses the gap and both pages carry several lines.
+        if(cover[best]>Math.max(1,lefts.length/20)||left<3||right<3)return -1;
+        return gap;
+    }
+
+    /**
+     * Paper page at [offset] from places seen on photos ([offsets][i] starts page [pages][i]): from the
+     * two nearest points when there are two, else with [charsPerPage]. -1 without any point.
+     */
+    static int estimatePage(int[] offsets,int[] pages,int offset,int charsPerPage){
+        if(offsets.length==0)return -1;
+        Integer[] order=new Integer[offsets.length];for(int i=0;i<order.length;i++)order[i]=i;
+        Arrays.sort(order,(a,b)->Integer.compare(Math.abs(offsets[a]-offset),Math.abs(offsets[b]-offset)));
+        int a=order[0];double perPage=charsPerPage;
+        for(int k=1;k<order.length;k++){
+            int b=order[k];
+            if(pages[b]!=pages[a]&&offsets[b]!=offsets[a]){
+                double rate=(offsets[b]-offsets[a])/(double)(pages[b]-pages[a]);
+                if(rate>100)perPage=rate;
+                break;
+            }
+        }
+        return Math.max(1,pages[a]+(int)Math.floor((offset-offsets[a])/perPage));
+    }
+
+    /** First words at [offset], to spot the paragraph on a printed page. */
+    static String openingWords(String book,int offset,int count){
+        List<SyncMatcher.Word> words=SyncMatcher.tokenize(book.substring(Math.max(0,Math.min(offset,book.length()))));
+        if(words.isEmpty())return "";
+        int end=words.get(Math.min(count,words.size())-1).offset()+words.get(Math.min(count,words.size())-1).text().length();
+        int start=words.get(0).offset();
+        String base=book.substring(Math.max(0,Math.min(offset,book.length())));
+        return base.substring(start,end).replace('\n',' ')+(words.size()>count?"…":"");
+    }
 
     /** Page number and total from the footer: the last "a / b" line with 1 ≤ a ≤ b. */
     static int[] footerPage(String ocr){

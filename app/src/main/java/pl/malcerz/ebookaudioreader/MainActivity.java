@@ -662,17 +662,19 @@ public final class MainActivity extends AppCompatActivity implements ReaderView.
             Toast.makeText(this,tr("Najpierw otwórz książkę","Open a book first"),Toast.LENGTH_SHORT).show();return;
         }
         CharSequence[] items={
-            tr("Czytnik → aplikacja: zrób zdjęcie strony","E-reader → app: take a photo of the page"),
-            tr("Czytnik → aplikacja: zdjęcie z galerii","E-reader → app: photo from the gallery"),
-            tr("Aplikacja → czytnik: pokaż, jak znaleźć to miejsce","App → e-reader: show how to find this place")};
-        new MaterialAlertDialogBuilder(this).setTitle(tr("Synchronizacja z czytnikiem","Sync with the e-reader")).setItems(items,(d,i)->{
+            tr("Czytnik lub książka papierowa → aplikacja: zrób zdjęcie strony","E-reader or paper book → app: take a photo of the page"),
+            tr("Czytnik lub książka papierowa → aplikacja: zdjęcie z galerii","E-reader or paper book → app: photo from the gallery"),
+            tr("Aplikacja → czytnik: pokaż, jak znaleźć to miejsce","App → e-reader: show how to find this place"),
+            tr("Aplikacja → książka papierowa: która strona","App → paper book: which page")};
+        new MaterialAlertDialogBuilder(this).setTitle(tr("Synchronizacja z czytnikiem i książką","Sync with the e-reader and the book")).setItems(items,(d,i)->{
             switch(i){
                 case 0 -> takePagePhoto();
                 case 1 -> {
                     Intent pick=new Intent(Intent.ACTION_GET_CONTENT).setType("image/*").addCategory(Intent.CATEGORY_OPENABLE);
                     try{startActivityForResult(pick,PHOTO_PICK);}catch(android.content.ActivityNotFoundException e){Toast.makeText(this,e.getMessage(),Toast.LENGTH_LONG).show();}
                 }
-                default -> toEReader();
+                case 2 -> toEReader();
+                default -> toPaper();
             }
         }).setNegativeButton(tr("Anuluj","Cancel"),null).show();
     }
@@ -733,7 +735,7 @@ public final class MainActivity extends AppCompatActivity implements ReaderView.
         io.execute(()->{
             android.graphics.Bitmap bitmap;
             try{bitmap=decodePhoto(image);}
-            catch(Exception|OutOfMemoryError e){runOnUiThread(()->{busy.dismiss();photoResult(null,tr("Nie można wczytać zdjęcia: ","Cannot read the photo: ")+e.getMessage());});return;}
+            catch(Exception|OutOfMemoryError e){runOnUiThread(()->{busy.dismiss();photoResult((PageFinder.Match)null,tr("Nie można wczytać zdjęcia: ","Cannot read the photo: ")+e.getMessage());});return;}
             runOnUiThread(()->{if(!isDestroyed())recognizeBitmap(bitmap,busy,status,book,expected,key);});
         });
     }
@@ -766,20 +768,60 @@ public final class MainActivity extends AppCompatActivity implements ReaderView.
     private void recognizeBitmap(android.graphics.Bitmap bitmap,AlertDialog busy,TextView status,String book,int expected,String key){
         com.google.mlkit.vision.common.InputImage input=com.google.mlkit.vision.common.InputImage.fromBitmap(bitmap,0);
         com.google.mlkit.vision.text.TextRecognizer recognizer=com.google.mlkit.vision.text.TextRecognition.getClient(com.google.mlkit.vision.text.latin.TextRecognizerOptions.DEFAULT_OPTIONS);
+        final int width=bitmap.getWidth();
         recognizer.process(input).addOnSuccessListener(text->{
             status.setText(tr("Szukanie fragmentu w książce…","Looking for the passage in the book…"));
             String ocr=text.getText();
+            // A paper book spread: two pages side by side, read and matched separately.
+            java.util.ArrayList<com.google.mlkit.vision.text.Text.Line> lines=new java.util.ArrayList<>();
+            for(com.google.mlkit.vision.text.Text.TextBlock block:text.getTextBlocks())
+                for(com.google.mlkit.vision.text.Text.Line line:block.getLines())if(line.getBoundingBox()!=null)lines.add(line);
+            int[] lefts=new int[lines.size()],rights=new int[lines.size()];
+            for(int i=0;i<lines.size();i++){lefts[i]=lines.get(i).getBoundingBox().left;rights[i]=lines.get(i).getBoundingBox().right;}
+            int gutter=PageFinder.gutter(width,lefts,rights);
+            java.util.ArrayList<String> columns=new java.util.ArrayList<>();
+            if(gutter<0)columns.add(ocr);
+            else{
+                StringBuilder left=new StringBuilder(),right=new StringBuilder();
+                for(com.google.mlkit.vision.text.Text.TextBlock block:text.getTextBlocks()){
+                    android.graphics.Rect box=block.getBoundingBox();
+                    if(box==null)continue;
+                    (box.centerX()<gutter?left:right).append(block.getText()).append('\n');
+                }
+                columns.add(left.toString());columns.add(right.toString());
+            }
             io.execute(()->{
-                PageFinder.Match match=PageFinder.find(book,ocr,expected);
+                java.util.ArrayList<Found> found=new java.util.ArrayList<>();
+                for(String column:columns){
+                    PageFinder.Match m=PageFinder.find(book,column,expected);
+                    if(m!=null)found.add(new Found(m,PageFinder.paperPage(column)));
+                }
+                found.sort((a,b)->Integer.compare(a.match().offset(),b.match().offset()));
                 runOnUiThread(()->{
                     if(isDestroyed())return;
                     busy.dismiss();recognizer.close();
                     if(!java.util.Objects.equals(key,audioBookKey))return;
-                    photoResult(match,ocr.trim().isEmpty()?tr("Na zdjęciu nie rozpoznano tekstu. Zrób ostre zdjęcie całej strony, bez odblasków.","No text was recognized. Take a sharp photo of the whole page, without glare.")
+                    photoResult(found,ocr.trim().isEmpty()?tr("Na zdjęciu nie rozpoznano tekstu. Zrób ostre zdjęcie całej strony, bez odblasków.","No text was recognized. Take a sharp photo of the whole page, without glare.")
                         :tr("Nie znaleziono tego fragmentu w otwartej książce. Upewnij się, że to ta sama książka i że strona jest ostra.","This passage was not found in the open book. Make sure it is the same book and the page is sharp."));
                 });
             });
-        }).addOnFailureListener(e->{busy.dismiss();recognizer.close();photoResult(null,tr("Rozpoznawanie tekstu nie powiodło się: ","Text recognition failed: ")+e.getMessage());});
+        }).addOnFailureListener(e->{busy.dismiss();recognizer.close();photoResult((PageFinder.Match)null,tr("Rozpoznawanie tekstu nie powiodło się: ","Text recognition failed: ")+e.getMessage());});
+    }
+    /** One recognized page: where it is in the book, and the paper page number printed on it (0 if none). */
+    private record Found(PageFinder.Match match,int paperPage){}
+    private void photoResult(java.util.List<Found> found,String failure){
+        if(found==null||found.isEmpty()){photoResult((PageFinder.Match)null,failure);return;}
+        for(Found f:found)if(f.paperPage()>0&&f.match().page()==0)learnPaperPage(f.match().offset(),f.paperPage());
+        if(found.size()==1){photoResult(found.get(0).match(),failure);return;}
+        // Spread: ask which of the two pages to continue from.
+        CharSequence[] items=new CharSequence[found.size()];
+        for(int i=0;i<found.size();i++){
+            Found f=found.get(i);
+            items[i]=(i==0?tr("Od lewej strony","From the left page"):tr("Od prawej strony","From the right page"))
+                +(f.paperPage()>0?" ("+tr("s. ","p. ")+f.paperPage()+")":"")+": „"+PageFinder.openingWords(reader.syncText(),f.match().offset(),5)+"”";
+        }
+        new MaterialAlertDialogBuilder(this).setTitle(tr("Na której stronie skończyłeś?","Which page did you stop on?"))
+            .setItems(items,(d,i)->photoResult(found.get(i).match(),failure)).setNegativeButton(tr("Anuluj","Cancel"),null).show();
     }
     private void photoResult(PageFinder.Match match,String failure){
         if(match==null){
@@ -827,6 +869,51 @@ public final class MainActivity extends AppCompatActivity implements ReaderView.
                 reader.setPocketLayout(fit[0],fit[1]);updateProgress();
             });
         });
+    }
+    /** Remembers where a printed page starts, to tell later which paper page the app is on. */
+    private void learnPaperPage(int offset,int page){
+        String key=audioBookKey;if(key==null)return;
+        java.util.ArrayList<int[]> points=new java.util.ArrayList<>();
+        for(String p:prefs.getString("paper.points."+key,"").split(";")){
+            String[] f=p.split(":");
+            if(f.length!=2)continue;
+            try{int[] v={Integer.parseInt(f[0]),Integer.parseInt(f[1])};if(Math.abs(v[0]-offset)>20&&v[1]!=page)points.add(v);}catch(NumberFormatException ignored){}
+        }
+        points.add(new int[]{offset,page});
+        while(points.size()>30)points.remove(0);
+        StringBuilder saved=new StringBuilder();
+        for(int[] v:points)saved.append(v[0]).append(':').append(v[1]).append(';');
+        prefs.edit().putString("paper.points."+key,saved.toString()).apply();
+    }
+    /** Which page of the paper book the app is on, from page numbers seen on earlier photos. */
+    private void toPaper(){
+        if(loading||showingGuide||reader.length()==0||audioBookKey==null)return;
+        java.util.ArrayList<int[]> points=new java.util.ArrayList<>();
+        for(String p:prefs.getString("paper.points."+audioBookKey,"").split(";")){
+            String[] f=p.split(":");
+            if(f.length==2)try{points.add(new int[]{Integer.parseInt(f[0]),Integer.parseInt(f[1])});}catch(NumberFormatException ignored){}
+        }
+        int at=reader.getAnchor();
+        int[] offsets=new int[points.size()],pages=new int[points.size()];
+        for(int i=0;i<points.size();i++){offsets[i]=points.get(i)[0];pages[i]=points.get(i)[1];}
+        int page=PageFinder.estimatePage(offsets,pages,at,1800);
+        LinearLayout panel=new LinearLayout(this);panel.setOrientation(LinearLayout.VERTICAL);
+        int pad=Math.round(reader.dp(20));panel.setPadding(pad,pad/2,pad,0);
+        int ink=MaterialColors.getColor(this,com.google.android.material.R.attr.colorOnSurface,0xff222222);
+        java.util.function.BiConsumer<String,String> row=(label,value)->{
+            TextView l=new TextView(this);l.setText(label);l.setTextSize(13);l.setAlpha(.7f);l.setTextColor(ink);l.setPadding(0,pad/2,0,0);panel.addView(l);
+            TextView v=new TextView(this);v.setText(value);v.setTextSize(22);v.setTextColor(ink);v.setTextIsSelectable(true);panel.addView(v);
+        };
+        if(page>0)row.accept(tr("Strona w książce papierowej","Page in the paper book"),(points.size()<2?"≈ ":"")+page);
+        row.accept(tr("Szukaj akapitu, który zaczyna się od","Look for the passage starting with"),"„"+PageFinder.openingWords(reader.syncText(),at,8)+"”");
+        row.accept(tr("Postęp","Progress"),String.format(UiLanguage.locale(),"%.1f%%",reader.progressPercent()));
+        TextView hint=new TextView(this);hint.setTextSize(13);hint.setAlpha(.7f);hint.setTextColor(ink);hint.setPadding(0,pad/2,0,0);
+        hint.setText(page<0?tr("Zrób raz zdjęcie strony książki papierowej z widocznym numerem strony (najlepiej całą rozkładówkę), a aplikacja zacznie podawać numer strony.",
+                "Take a photo of a paper book page with its page number visible once (best the whole spread), and the app will start showing the page number.")
+            :points.size()<2?tr("Numer jest przybliżony. Zdjęcie rozkładówki albo strony z innego miejsca książki zrobi go dokładnym.","The number is approximate. A photo of a spread or of a page elsewhere in the book makes it exact.")
+            :tr("Numer wyliczony ze zdjęć stron tej książki.","Number worked out from photos of this book's pages."));
+        panel.addView(hint);
+        new MaterialAlertDialogBuilder(this).setTitle(tr("To miejsce w książce papierowej","This place in the paper book")).setView(panel).setPositiveButton("OK",null).show();
     }
     private void readFrom(int offset){
         if(audio!=null)audio.pause();

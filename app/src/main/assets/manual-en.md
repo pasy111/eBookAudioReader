@@ -11,7 +11,7 @@ A fork of [malcerz/eBookAudioReader](https://github.com/malcerz/eBookAudioReader
 - Local audiobook player with remembered folder, track, position and speed (1–2×), including background playback.
 - Two-way e-book ↔ audiobook synchronization with a local Whisper model.
 - Library of many books: each keeps its position, audiobook and synchronization.
-- A photo of the page on another e-reader (e.g. PocketBook) takes you to the same place in the app and in the audiobook.
+- A photo of the page on another e-reader (e.g. PocketBook) or of a paper book takes you to the same place in the app and in the audiobook; it also works the other way.
 - Long press on a word: read aloud or play the audiobook from there.
 - Polish and English interface. The speech model is configured for Polish.
 
@@ -41,9 +41,13 @@ In the Reading tab, choose a profile, theme (background color), text brightness,
 
 The folder icon opens the library: book cards with a cover (the first illustration, or a coloured cover with initials), progress, last read date and an audiobook badge. The book you are reading now is at the top; with more books a title search appears. Tap a card to open the book: its reading position, audiobook folder, track, audio position, speed and synchronization calibration come back. Add book imports a new book (importing the same book again keeps its state). The ⋮ menu on a card lets you rename a book or remove it from the library; audiobook files and the Whisper model stay. Long-pressing the folder icon opens the file picker directly.
 
-## 4. Sync with the e-reader (PocketBook)
+## 4. Sync with the e-reader (PocketBook) and the paper book
 
 **E-reader → app.** The camera icon (long press opens the camera directly) lets you photograph a page of the same book on another e-reader (e.g. PocketBook) or pick the photo from the gallery. The app recognizes the text on the phone (no internet), finds the passage in the open book and jumps there. You can then start the audiobook from that passage (through Whisper) or read aloud. A sharp photo of the whole page without glare works best. When the photo shows the PocketBook page number (e.g. 203 / 455), the app fits its page numbers to it; after 1–3 photos the page numbers match.
+
+**Paper book → app.** Take a photo of a page or of the whole spread of the paper book in the same way. For a spread the app reads both pages separately and asks which one to continue from. Page numbers printed in the header or footer are remembered for the book.
+
+**App → paper book.** Camera icon → App → paper book shows the page number in the paper edition (worked out from photos; approximate after one photo, exact after a spread or two photos from different places) and the first words of the passage to continue from.
 
 **App → e-reader.** Camera icon → App → e-reader shows a short phrase from the current place that occurs only once in the book (type it into the PocketBook search), the PocketBook page number and the percentage. Copy phrase puts it on the clipboard.
 
