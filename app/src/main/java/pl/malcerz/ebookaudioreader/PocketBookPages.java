@@ -165,4 +165,34 @@ final class PocketBookPages {
         }
         return best;
     }
+
+    /**
+     * Page number corrected by places seen on the device ([anchorOffsets][i] is on page [anchorPages][i]):
+     * the model's error at each photographed place is applied there exactly and spread linearly between
+     * neighbouring places, so the layout model only has to be right locally.
+     */
+    static int correctedPage(int[] starts,int[] anchorOffsets,int[] anchorPages,int offset){
+        int model=pageAt(starts,offset);
+        int n=anchorOffsets.length;
+        if(n==0)return model;
+        Integer[] order=new Integer[n];for(int i=0;i<n;i++)order[i]=i;
+        Arrays.sort(order,(a,b)->Integer.compare(anchorOffsets[a],anchorOffsets[b]));
+        double[] at=new double[n],delta=new double[n];
+        for(int k=0;k<n;k++){int i=order[k];at[k]=anchorOffsets[i];delta[k]=anchorPages[i]-pageAt(starts,anchorOffsets[i]);}
+        double d;
+        if(offset<=at[0])d=delta[0];
+        else if(offset>=at[n-1])d=delta[n-1];
+        else{
+            int k=0;while(k+1<n&&at[k+1]<offset)k++;
+            double span=at[k+1]-at[k];
+            d=span<=0?delta[k]:delta[k]+(delta[k+1]-delta[k])*(offset-at[k])/span;
+        }
+        return Math.max(1,model+(int)Math.round(d));
+    }
+
+    /** First text offset shown as page [page] after correction, or -1. */
+    static int correctedStart(int[] starts,int[] anchorOffsets,int[] anchorPages,int page){
+        for(int s:starts)if(correctedPage(starts,anchorOffsets,anchorPages,s)>=page)return s;
+        return -1;
+    }
 }

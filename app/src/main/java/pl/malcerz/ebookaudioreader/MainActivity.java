@@ -845,6 +845,17 @@ public final class MainActivity extends AppCompatActivity implements ReaderView.
      * The PocketBook footer on a photo ("203 / 455") is a calibration point: keeps the last few per book
      * and refits characters per line and lines per page, so the app shows the same page numbers.
      */
+    /** Photographed PocketBook pages of [key] pin the page numbers shown for that book. */
+    private void applyPocketAnchors(String key){
+        java.util.ArrayList<int[]> points=new java.util.ArrayList<>();
+        for(String p:prefs.getString("pocket.points."+key,"").split(";")){
+            String[] f=p.split(":");
+            if(f.length==3)try{points.add(new int[]{Integer.parseInt(f[0]),Integer.parseInt(f[1]),Integer.parseInt(f[2])});}catch(NumberFormatException ignored){}
+        }
+        int[] offsets=new int[points.size()],pages=new int[points.size()];int total=0;
+        for(int i=0;i<points.size();i++){offsets[i]=points.get(i)[0];pages[i]=points.get(i)[1];total=points.get(i)[2];}
+        reader.setPocketAnchors(offsets,pages,total);updateProgress();
+    }
     private void learnPocketPage(PageFinder.Match match){
         String key=audioBookKey;if(key==null)return;
         java.util.ArrayList<int[]> points=new java.util.ArrayList<>();
@@ -855,11 +866,12 @@ public final class MainActivity extends AppCompatActivity implements ReaderView.
             catch(NumberFormatException ignored){}
         }
         points.add(new int[]{match.offset(),match.page(),match.total()});
-        while(points.size()>8)points.remove(0);
+        while(points.size()>40)points.remove(0);
         StringBuilder saved=new StringBuilder();
         int[] pages=new int[points.size()],offsets=new int[points.size()];
         for(int i=0;i<points.size();i++){int[] v=points.get(i);offsets[i]=v[0];pages[i]=v[1];saved.append(v[0]).append(':').append(v[1]).append(':').append(v[2]).append(';');}
         prefs.edit().putString("pocket.points."+key,saved.toString()).apply();
+        applyPocketAnchors(key);
         java.util.function.Supplier<float[]> task=reader.pocketCalibration(match.total(),pages,offsets);
         io.execute(()->{
             float[] fit=task.get();
@@ -947,7 +959,7 @@ public final class MainActivity extends AppCompatActivity implements ReaderView.
     }
     private void showBook(String key,String s,int pos,java.util.List<BookPages.Mark> marks,java.util.List<BookImages.Image> images,java.util.List<Integer> breaks,int visual){
         searchOffset=-1;lastSearch="";showingGuide=false;
-        reader.setBook(s,pos,marks,images,breaks,visual);setAudioBook(key);
+        reader.setBook(s,pos,marks,images,breaks,visual);setAudioBook(key);applyPocketAnchors(key);
         prefs.edit().putString("current",key).putLong("opened."+key,System.currentTimeMillis()).apply();
         loading=false;position(reader.getAnchor());
     }

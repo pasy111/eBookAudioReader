@@ -61,4 +61,18 @@ public class PocketBookPagesTest {
         assertEquals(device.length,ours.length);
         for(int i=0;i<3;i++)assertTrue(Math.abs(PocketBookPages.pageAt(ours,offsets[i])-pages[i])<=1);
     }
+    @Test public void anchorsPinPhotographedPages(){
+        ArrayList<Integer> breaks=new ArrayList<>();String text=book(12,breaks);
+        PocketBookPages p=new PocketBookPages(text,breaks,List.of(0));
+        int[] device=p.starts(31,27);           // what the e-reader really shows
+        int[] model=p.starts(38,26);            // our imperfect guess
+        int a=device.length/3,b=device.length*2/3;
+        int[] off={device[a],device[b]},pg={a+1,b+1};
+        assertEquals(a+1,PocketBookPages.correctedPage(model,off,pg,device[a]));
+        assertEquals(b+1,PocketBookPages.correctedPage(model,off,pg,device[b]));
+        int mid=(a+b)/2;
+        assertTrue(Math.abs(PocketBookPages.correctedPage(model,off,pg,device[mid])-(mid+1))<=1);
+        int start=PocketBookPages.correctedStart(model,off,pg,a+1);
+        assertEquals(a+1,PocketBookPages.correctedPage(model,off,pg,start));
+    }
 }
