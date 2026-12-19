@@ -645,15 +645,17 @@ public final class MainActivity extends AppCompatActivity implements ReaderView.
         if(loading||syncStop!=null)return;
         reader.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS);
         boolean hasAudio=audio!=null&&!audio.tracks().isEmpty()&&!showingGuide;
-        java.util.ArrayList<CharSequence> items=new java.util.ArrayList<>();
-        java.util.ArrayList<Runnable> actions=new java.util.ArrayList<>();
-        items.add(tr("Czytaj na głos od tego miejsca (TTS)","Read aloud from here (TTS)"));actions.add(()->readFrom(start));
-        if(hasAudio){items.add(tr("Słuchaj audiobooka od tego miejsca","Play the audiobook from here"));actions.add(()->syncFrom(start));}
-        else if(!showingGuide){items.add(tr("Słuchaj audiobooka od tego miejsca (wybierz folder)","Play the audiobook from here (choose folder)"));actions.add(()->openSettings(SettingsScreenHost.TAB_AUDIO));}
-        TextView title=new TextView(this);title.setText("„"+word+"”");title.setTextSize(18);
-        int pad=Math.round(reader.dp(20));title.setPadding(pad,pad,pad,pad/2);
-        title.setTextColor(MaterialColors.getColor(this,com.google.android.material.R.attr.colorOnSurface,0xff222222));
-        new MaterialAlertDialogBuilder(this).setCustomTitle(title).setItems(items.toArray(new CharSequence[0]),(d,i)->actions.get(i).run()).show();
+        String context=PageFinder.openingWords(reader.syncText(),start,9);
+        java.util.ArrayList<SheetAction> read=new java.util.ArrayList<>();
+        read.add(new SheetAction("tts",tr("Czytaj na głos od tego miejsca","Read aloud from here"),tr("Lektor Reverb zacznie od tego słowa","The Reverb voice starts at this word"),true,true,()->readFrom(start)));
+        if(hasAudio)read.add(new SheetAction("audio",tr("Słuchaj audiobooka od tego miejsca","Play the audiobook from here"),tr("Whisper znajdzie to słowo w nagraniu","Whisper finds this word in the recording"),true,false,()->syncFrom(start)));
+        else if(!showingGuide)read.add(new SheetAction("folder",tr("Słuchaj audiobooka od tego miejsca","Play the audiobook from here"),tr("Najpierw wybierz folder z nagraniem","Choose the recording folder first"),true,false,()->openSettings(SettingsScreenHost.TAB_AUDIO)));
+        java.util.ArrayList<SheetAction> more=new java.util.ArrayList<>();
+        more.add(new SheetAction("copy",tr("Kopiuj słowo","Copy word"),null,true,false,()->{
+            ((android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(android.content.ClipData.newPlainText("word",word));
+            Toast.makeText(this,tr("Skopiowano","Copied"),Toast.LENGTH_SHORT).show();
+        }));
+        ActionSheet.show(this,word,context.isEmpty()?null:context,null,java.util.Arrays.asList(new SheetGroup(null,read),new SheetGroup(null,more)));
     }
     private File photoFile;
     /** Photo of the same page on another e-reader → the place in this book (and in the audiobook). */
@@ -661,22 +663,17 @@ public final class MainActivity extends AppCompatActivity implements ReaderView.
         if(loading||syncStop!=null||showingGuide||reader.length()==0){
             Toast.makeText(this,tr("Najpierw otwórz książkę","Open a book first"),Toast.LENGTH_SHORT).show();return;
         }
-        CharSequence[] items={
-            tr("Czytnik lub książka papierowa → aplikacja: zrób zdjęcie strony","E-reader or paper book → app: take a photo of the page"),
-            tr("Czytnik lub książka papierowa → aplikacja: zdjęcie z galerii","E-reader or paper book → app: photo from the gallery"),
-            tr("Aplikacja → czytnik: pokaż, jak znaleźć to miejsce","App → e-reader: show how to find this place"),
-            tr("Aplikacja → książka papierowa: która strona","App → paper book: which page")};
-        new MaterialAlertDialogBuilder(this).setTitle(tr("Synchronizacja z czytnikiem i książką","Sync with the e-reader and the book")).setItems(items,(d,i)->{
-            switch(i){
-                case 0 -> takePagePhoto();
-                case 1 -> {
-                    Intent pick=new Intent(Intent.ACTION_GET_CONTENT).setType("image/*").addCategory(Intent.CATEGORY_OPENABLE);
-                    try{startActivityForResult(pick,PHOTO_PICK);}catch(android.content.ActivityNotFoundException e){Toast.makeText(this,e.getMessage(),Toast.LENGTH_LONG).show();}
-                }
-                case 2 -> toEReader();
-                default -> toPaper();
-            }
-        }).setNegativeButton(tr("Anuluj","Cancel"),null).show();
+        java.util.List<SheetAction> toApp=java.util.Arrays.asList(
+            new SheetAction("camera",tr("Zrób zdjęcie strony","Take a photo of the page"),tr("Czytnik albo książka papierowa – także cała rozkładówka","E-reader or paper book – a whole spread works too"),true,true,this::takePagePhoto),
+            new SheetAction("gallery",tr("Wybierz zdjęcie z galerii","Choose a photo from the gallery"),null,true,false,()->{
+                Intent pick=new Intent(Intent.ACTION_GET_CONTENT).setType("image/*").addCategory(Intent.CATEGORY_OPENABLE);
+                try{startActivityForResult(pick,PHOTO_PICK);}catch(android.content.ActivityNotFoundException e){Toast.makeText(this,e.getMessage(),Toast.LENGTH_LONG).show();}
+            }));
+        java.util.List<SheetAction> fromApp=java.util.Arrays.asList(
+            new SheetAction("ereader",tr("Na czytniku","On the e-reader"),tr("Fraza do wyszukania i numer strony PocketBooka","Phrase to search for and the PocketBook page"),true,false,this::toEReader),
+            new SheetAction("paper",tr("W książce papierowej","In the paper book"),tr("Numer strony i początek akapitu","Page number and start of the passage"),true,false,this::toPaper));
+        ActionSheet.show(this,tr("Synchronizacja","Sync"),null,tr("Przenieś miejsce czytania między aplikacją, czytnikiem i książką papierową.","Move your reading place between the app, the e-reader and the paper book."),
+            java.util.Arrays.asList(new SheetGroup(tr("Do aplikacji","Into the app"),toApp),new SheetGroup(tr("Z aplikacji","From the app"),fromApp)));
     }
     /** Where the app is now, as the PocketBook shows it: its page number and a unique phrase to search for. */
     private void toEReader(){
@@ -814,32 +811,31 @@ public final class MainActivity extends AppCompatActivity implements ReaderView.
         for(Found f:found)if(f.paperPage()>0&&f.match().page()==0)learnPaperPage(f.match().offset(),f.paperPage());
         if(found.size()==1){photoResult(found.get(0).match(),failure);return;}
         // Spread: ask which of the two pages to continue from.
-        CharSequence[] items=new CharSequence[found.size()];
+        java.util.ArrayList<SheetAction> pages=new java.util.ArrayList<>();
         for(int i=0;i<found.size();i++){
             Found f=found.get(i);
-            items[i]=(i==0?tr("Od lewej strony","From the left page"):tr("Od prawej strony","From the right page"))
-                +(f.paperPage()>0?" ("+tr("s. ","p. ")+f.paperPage()+")":"")+": „"+PageFinder.openingWords(reader.syncText(),f.match().offset(),5)+"”";
+            String label=(i==0?tr("Lewa strona","Left page"):tr("Prawa strona","Right page"))+(f.paperPage()>0?" · "+tr("s. ","p. ")+f.paperPage():"");
+            pages.add(new SheetAction(i==0?"left":"right",label,"„"+PageFinder.openingWords(reader.syncText(),f.match().offset(),6)+"”",true,false,()->photoResult(f.match(),failure)));
         }
-        new MaterialAlertDialogBuilder(this).setTitle(tr("Na której stronie skończyłeś?","Which page did you stop on?"))
-            .setItems(items,(d,i)->photoResult(found.get(i).match(),failure)).setNegativeButton(tr("Anuluj","Cancel"),null).show();
+        ActionSheet.show(this,tr("Na której stronie skończyłeś?","Which page did you stop on?"),null,tr("Na zdjęciu są dwie strony.","The photo shows two pages."),java.util.Arrays.asList(new SheetGroup(null,pages)));
     }
     private void photoResult(PageFinder.Match match,String failure){
         if(match==null){
-            new MaterialAlertDialogBuilder(this).setTitle(tr("Nie znaleziono","Not found")).setMessage(failure)
-                .setPositiveButton(tr("Spróbuj ponownie","Try again"),(d,i)->photoMenu()).setNegativeButton(tr("Zamknij","Close"),null).show();
+            ActionSheet.show(this,tr("Nie znaleziono","Not found"),null,failure,java.util.Arrays.asList(new SheetGroup(null,java.util.Arrays.asList(
+                new SheetAction("camera",tr("Zrób zdjęcie jeszcze raz","Take the photo again"),tr("Cała strona, ostro, bez odblasków","The whole page, sharp, without glare"),true,true,this::takePagePhoto),
+                new SheetAction("retry",tr("Inne opcje synchronizacji","Other sync options"),null,true,false,this::photoMenu)))));
             return;
         }
         reader.jumpToSync(match.offset());position(reader.getAnchor());
         if(match.page()>0)learnPocketPage(match);
         boolean hasAudio=audio!=null&&!audio.tracks().isEmpty();
-        AlertDialog.Builder b=new MaterialAlertDialogBuilder(this).setTitle(tr("Znaleziono","Found"))
-            .setMessage(tr("Przeszedłem do tego miejsca w książce (strona ","Moved to this place in the book (page ")+reader.pageLabel()+")."
-                +(match.page()>0?tr(" Na zdjęciu PocketBooka: ","\nOn the PocketBook photo: ")+match.page()+"/"+match.total()+tr(" – numeracja stron dopasowuje się do niego z każdym zdjęciem."," – page numbers are fitted to it with every photo."):"")
-                +(hasAudio?tr(" Możesz teraz włączyć audiobook od tego fragmentu."," You can now start the audiobook from this passage."):""))
-            .setNegativeButton(tr("Czytaj na głos","Read aloud"),(d,i)->readFrom(match.offset()))
-            .setNeutralButton("OK",null);
-        if(hasAudio)b.setPositiveButton(tr("Słuchaj audiobooka","Play audiobook"),(d,i)->syncFrom(match.offset()));
-        b.show();
+        java.util.ArrayList<SheetAction> next=new java.util.ArrayList<>();
+        if(hasAudio)next.add(new SheetAction("audio",tr("Słuchaj audiobooka stąd","Play the audiobook from here"),tr("Whisper znajdzie ten fragment w nagraniu","Whisper finds this passage in the recording"),true,true,()->syncFrom(match.offset())));
+        next.add(new SheetAction("tts",tr("Czytaj na głos stąd","Read aloud from here"),null,true,!hasAudio,()->readFrom(match.offset())));
+        next.add(new SheetAction("check",tr("Czytaj dalej w aplikacji","Keep reading in the app"),null,true,false,()->{}));
+        String info=tr("Strona ","Page ")+reader.pageLabel()
+            +(match.page()>0?tr(" · PocketBook ",", PocketBook ")+match.page()+"/"+match.total()+tr(" (zapisane do dopasowania numerów stron)"," (kept to match page numbers)"):"");
+        ActionSheet.show(this,tr("Znaleziono to miejsce","Found this place"),PageFinder.openingWords(reader.syncText(),match.offset(),9),info,java.util.Arrays.asList(new SheetGroup(null,next)));
     }
     /**
      * The PocketBook footer on a photo ("203 / 455") is a calibration point: keeps the last few per book
