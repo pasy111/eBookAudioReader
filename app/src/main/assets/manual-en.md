@@ -23,9 +23,9 @@ If no book has been opened, the reader displays this guide. Select the folder ic
 
 ## 2. Reading and gestures
 
-- Bottom 20% of the screen: next page. Top 20%: previous page.
+- Right third of the screen: next page. Left third: previous page.
 - Vertical swipe: smooth text scrolling. Swipe up within the right-edge strip (up to 32 dp) to brighten text or down to darken it. Grayscale 0–255 is saved in the active profile; background and screen brightness remain unchanged.
-- Center of the screen: show or hide the toolbar and system bars.
+- Center of the screen, or a swipe up from the bottom edge: show the toolbar. While it is shown, a tap on the text only hides it (no page turn).
 - Two-finger pinch: decrease or increase font size. A change in finger separation equal to the screen width changes the font size by 25%.
 - Page number (left) or percentage (right): jump to a page or percentage position.
 - Long press on a word: menu with Read aloud from here (TTS) and Play the audiobook from here.

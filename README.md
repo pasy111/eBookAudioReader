@@ -25,9 +25,9 @@ Jeżeli nie otwarto jeszcze książki, czytnik wyświetla tę instrukcję. Wybie
 
 ## 2. Czytanie i gesty
 
-- Dolne 20% ekranu: następna strona. Górne 20%: poprzednia.
+- Prawa trzecia część ekranu: następna strona. Lewa trzecia część: poprzednia.
 - Przesuwanie pionowe: płynne przewijanie tekstu. Przy prawej krawędzi (pas do 32 dp) przesunięcie palcem w górę rozjaśnia czcionkę, w dół przyciemnia. Odcień 0–255 zapisywany jest w aktywnym profilu; tło i jasność ekranu pozostają bez zmian.
-- Środek ekranu: pokaż lub ukryj pasek i paski systemowe.
+- Środek ekranu albo przesunięcie palcem w górę od dolnej krawędzi: pokaż pasek z ikonami. Gdy pasek jest widoczny, dotknięcie tekstu tylko go chowa (bez zmiany strony).
 - Szczypanie dwoma palcami: zmniejsz lub zwiększ czcionkę. Zmiana rozstawu o szerokość ekranu odpowiada zmianie rozmiaru o 25%.
 - Numer strony (po lewej) lub procent (po prawej): skok do strony lub pozycji procentowej.
 - Przytrzymanie słowa: menu z opcjami Czytaj na głos od tego miejsca (TTS) i Słuchaj audiobooka od tego miejsca.

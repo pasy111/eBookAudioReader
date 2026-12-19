@@ -635,6 +635,7 @@ public final class MainActivity extends AppCompatActivity implements ReaderView.
         if(controlsVisible) { controlsVisible=false; applyScreenMode(); }
         else super.onBackPressed();
     }
+    @Override public boolean controlsShown(){return controlsVisible&&settingsPanel==null&&libraryPanel==null;}
     @Override public void position(int offset) {
         if(!showingGuide&&audioBookKey!=null&&!"guide".equals(audioBookKey))
             prefs.edit().putInt("offset."+audioBookKey,offset).putInt("visual."+audioBookKey,reader.visualAnchor()).putFloat("progress."+audioBookKey,(float)reader.progressPercent()).apply();
@@ -958,6 +959,7 @@ public final class MainActivity extends AppCompatActivity implements ReaderView.
         reader.setBook(s,pos,marks,images,breaks,visual);setAudioBook(key);applyPocketAnchors(key);
         prefs.edit().putString("current",key).putLong("opened."+key,System.currentTimeMillis()).apply();
         loading=false;position(reader.getAnchor());
+        if(!prefs.getBoolean("zones.v2",false)){prefs.edit().putBoolean("zones.v2",true).apply();reader.showZoneHint();}
     }
     private View libraryPanel;
     private void libraryDialog(){

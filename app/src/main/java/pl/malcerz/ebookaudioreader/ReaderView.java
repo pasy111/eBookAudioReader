@@ -28,6 +28,8 @@ final class ReaderView extends View {
         void paginationChanged();
         void fontSizeChanged(float size);
         void fontGrayChanged(int gray);
+        /** True while the toolbar is shown: a tap on the text then only hides it. */
+        default boolean controlsShown(){return false;}
     }
     private record Run(int start, int end, float left, float right, float baseline,
                        float top, float bottom, float extra, boolean hyphen) {}
@@ -92,7 +94,9 @@ final class ReaderView extends View {
     private Page page = new Page(0, java.util.Collections.emptyList(),java.util.Collections.emptyList(),0);
     private final ArrayList<Strip> strips=new ArrayList<>();
     private float scrollY;
-    private boolean dragging;
+    private boolean dragging,edgeSwipe;
+    /** Until when the tap-zone hint is drawn over the page. */
+    private long zoneHintUntil;
     private boolean pinching, multiTouch;
     private boolean grayCandidate,grayDragging;
     private float grayValue;
@@ -116,17 +120,26 @@ final class ReaderView extends View {
             @Override public boolean onDown(MotionEvent e) {
                 grayCandidate=profile!=null&&getWidth()>0&&e.getX()>=getWidth()-Math.min(dp(32),getWidth()*.12f);
                 grayDragging=false;
+                // Swipe up from the bottom edge opens the toolbar.
+                edgeSwipe=e.getY()>=getHeight()-Math.max(dp(40),getHeight()*.06f)&&!listener.controlsShown();
                 return true;
             }
             @Override public boolean onSingleTapUp(MotionEvent e) {
-                if (e.getY() < getHeight()*.20f) previous();
-                else if (e.getY() >= getHeight()*.80f) next();
+                zoneHintUntil=0;
+                // Toolbar shown: the first tap only hides it, so reaching for it never turns the page.
+                if(listener.controlsShown()) listener.menu();
+                else if (e.getX() < getWidth()/3f) previous();
+                else if (e.getX() > getWidth()*2f/3f) next();
                 else listener.menu();
                 performClick();
                 return true;
             }
             @Override public boolean onScroll(MotionEvent a,MotionEvent b,float dx,float dy) {
                 if(a==null||b==null) return false;
+                if(edgeSwipe){
+                    if(a.getY()-b.getY()>dp(24)){edgeSwipe=false;listener.menu();}
+                    return true;
+                }
                 if(grayDragging){
                     changeGray(dy);return true;
                 }
@@ -144,7 +157,7 @@ final class ReaderView extends View {
             }
             @Override public void onLongPress(MotionEvent e) { selectWord(e.getX(), e.getY()); }
         });
-        setContentDescription(tr("Czytnik. Górne i dolne 20 procent ekranu zmienia stronę, środek przełącza pełny ekran i dolne menu. Przesuń pionowo, aby przewinąć. Przy prawej krawędzi przesuń w górę, aby rozjaśnić tekst, lub w dół, aby przyciemnić.","Reader. Tap the top or bottom 20 percent to change page, tap the center to toggle full screen and toolbar. Swipe vertically to scroll. Swipe up at the right edge to brighten text or down to darken it."));
+        setContentDescription(tr("Czytnik. Lewa trzecia część ekranu cofa stronę, prawa przewija dalej, środek pokazuje lub chowa dolne menu; menu pokazuje też przesunięcie w górę od dolnej krawędzi. Przesuń pionowo, aby przewinąć. Przy prawej krawędzi przesuń w górę, aby rozjaśnić tekst, lub w dół, aby przyciemnić.","Reader. Tap the left third to go back a page, the right third to go forward, the center to show or hide the toolbar; swiping up from the bottom edge also shows it. Swipe vertically to scroll. Swipe up at the right edge to brighten text or down to darken it."));
     }
 
     float dp(float v) { return v * getResources().getDisplayMetrics().density; }
@@ -564,6 +577,22 @@ final class ReaderView extends View {
         }
         paint.setWordSpacing(dp(profile.words));
     }
+    /** Shows where to tap for a few seconds (first start after this version, and from the guide). */
+    void showZoneHint(){zoneHintUntil=System.currentTimeMillis()+4000;invalidate();postDelayed(this::invalidate,4100);}
+    private void drawZoneHint(Canvas canvas){
+        if(System.currentTimeMillis()>=zoneHintUntil)return;
+        float w=getWidth(),h=getHeight();
+        Paint fill=new Paint(Paint.ANTI_ALIAS_FLAG),text=new Paint(Paint.ANTI_ALIAS_FLAG);
+        text.setColor(Color.WHITE);text.setTextAlign(Paint.Align.CENTER);text.setTextSize(dp(18));text.setFakeBoldText(true);
+        String[] labels={tr("‹ Poprzednia","‹ Previous"),tr("Menu","Menu"),tr("Następna ›","Next ›")};
+        int[] colors={0x993b6fd8,0x99222222,0x993b6fd8};
+        for(int i=0;i<3;i++){
+            fill.setColor(colors[i]);canvas.drawRect(w*i/3f,0,w*(i+1)/3f,h,fill);
+            canvas.drawText(labels[i],w*(i+.5f)/3f,h/2f,text);
+        }
+        text.setTextSize(dp(14));text.setFakeBoldText(false);
+        canvas.drawText(tr("↑ przesuń od dołu: menu","↑ swipe from bottom: menu"),w/2f,h-dp(28),text);
+    }
     @Override protected void onDraw(Canvas canvas) {
         super.onDraw(canvas);
         if(profile==null) return;
@@ -589,6 +618,7 @@ final class ReaderView extends View {
             mask.setColor(Color.BLACK);
             canvas.drawCircle(getWidth()/2f,dp(13),dp(13),mask);
         }
+        drawZoneHint(canvas);
     }
     private void beginScroll() {
         ensurePage();
