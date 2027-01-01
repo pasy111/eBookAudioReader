@@ -75,9 +75,10 @@ object PolishNormalizer {
      * Dashes are punctuation, not words: a voice model given a bare "—" or "-" either reads it
      * aloud or garbles the next word. A standalone dash (dialogue "— Chodź — powiedział.") becomes
      * a pause, a dash glued to a word ("—Chodź", "tu—powiedział") is split off the same way.
-     * Hyphenated words ("biało-czerwony") and negative numbers ("-5") are left alone.
+     * Negative numbers ("-5") are left alone; hyphens inside words are handled in [speakable].
      */
     private fun stripDashes(w: String): String {
+        if (w.isEmpty()) return w
         if (w.all(::isDash)) return ","
         var s = w
         // Leading dialogue dash glued to the word, optionally after an opening quote.
@@ -90,9 +91,57 @@ object PolishNormalizer {
         return s
     }
 
-    /** Spoken form of one word (may contain punctuation around it). */
-    fun word(raw: String): String {
-        val w = stripDashes(raw)
+    private val quotes = Regex("[\"\u201C-\u201F\u00AB\u00BB\u2039\u203A]")
+    private val ellipsis = Regex("""[.\u2026]*(?:\.\.|\u2026)[.\u2026]*""")
+    private val repeated = Regex("""([,;:!?])\1+""")
+    private val spaces = Regex("""\s+""")
+
+    /** Symbols that carry meaning when glued to a word or number ("50%", "20°C"). */
+    private val symbols = listOf(
+        "°C" to " stopni Celsjusza ", "°" to " stopni ", "%" to " procent ", "§" to " paragraf ",
+        "€" to " euro ", "$" to " dolarów ", "&" to " i ", "+" to " plus ", "=" to " równa się ",
+    )
+
+    /** Ellipsis: a sentence pause at the end of a word, a short one inside it, nothing before it or next to other marks. */
+    private fun stripEllipsis(w: String): String = ellipsis.replace(w) { m ->
+        val before = w.getOrNull(m.range.first - 1)
+        val after = w.getOrNull(m.range.last + 1)
+        when {
+            before == null || !before.isLetterOrDigit() -> ""
+            after == null -> "."
+            after.isLetterOrDigit() -> ", "
+            else -> ""
+        }
+    }
+
+    /**
+     * Last step before the voice model: it reads aloud or garbles any character it does not treat as
+     * punctuation, so only letters, digits and plain pause marks get through. Hyphens, slashes and
+     * the like separate words; invisible characters (soft hyphen, zero-width space) just disappear.
+     */
+    private fun speakable(text: String): String {
+        var s = text
+        for ((symbol, spoken) in symbols) s = s.replace(symbol, spoken)
+        val sb = StringBuilder()
+        for (i in s.indices) {
+            val c = s[i]
+            val apostrophe = (c == '\'' || c == '\u2019') &&
+                s.getOrNull(i - 1)?.isLetter() == true && s.getOrNull(i + 1)?.isLetter() == true
+            when {
+                c.isLetterOrDigit() || c in ".,;:!?" || apostrophe || c.category == CharCategory.NON_SPACING_MARK -> sb.append(c)
+                c.category == CharCategory.FORMAT -> Unit
+                else -> sb.append(' ')
+            }
+        }
+        val out = repeated.replace(spaces.replace(sb, " ").trim(), "$1").replace(Regex(" (?=[.,;:!?])"), "")
+        // Marks left without a word ("***!") are a pause at most; the caller glues or drops them.
+        return if (out.any { it.isLetterOrDigit() }) out.trimStart('.', ',', ';', ':', '!', '?', ' ') else out.take(1)
+    }
+
+    /** Spoken form of one word (may contain punctuation around it); empty when there is nothing to say. */
+    fun word(raw: String): String = speakable(expand(stripEllipsis(stripDashes(quotes.replace(raw, "")))))
+
+    private fun expand(w: String): String {
         if (w == ",") return w
         abbreviations[w]?.let { return it }
         val lw = w.lowercase()
